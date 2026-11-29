@@ -1,0 +1,23 @@
+{
+  "python": "3.14.4",
+  "implementation": "CPython",
+  "packages": {
+    "numpy": "2.5.5",
+    "matplotlib": "3.11.2",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1"
+  },
+  "system": "Linux 7.0.0-44-generic",
+  "machine": "x86_64",
+  "processor": null,
+  "cpu_count": 12,
+  "command": "python main.py",
+  "total_runtime_s": 35.0,
+  "check_seed": 12345,
+  "network_seeds": [
+    0,
+    1,
+    2
+  ],
+  "curves_dataset": "xor"
+}

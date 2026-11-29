@@ -1,0 +1,44 @@
+{
+  "linear": {
+    "logistic_original": {
+      "lam": 0.01
+    },
+    "network": {
+      "h": 2,
+      "lam": 0.001
+    },
+    "svm": {
+      "C": 0.1
+    }
+  },
+  "xor": {
+    "logistic_original": {
+      "lam": 0.01
+    },
+    "logistic_phi_xor": {
+      "lam": 0.01
+    },
+    "network": {
+      "h": 16,
+      "lam": 0.001
+    },
+    "svm": {
+      "C": 0.1
+    }
+  },
+  "circles": {
+    "logistic_original": {
+      "lam": 0.01
+    },
+    "logistic_phi_circles": {
+      "lam": 0.001
+    },
+    "network": {
+      "h": 16,
+      "lam": 0.001
+    },
+    "svm": {
+      "C": 0.1
+    }
+  }
+}

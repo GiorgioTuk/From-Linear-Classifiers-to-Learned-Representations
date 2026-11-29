@@ -1,0 +1,5 @@
+# Packages needed to run `python main.py` (any reasonably recent version, Python >= 3.10).
+# The exact versions used to produce the submitted results are in requirements-lock.txt.
+numpy>=1.23
+matplotlib>=3.6
+scikit-learn>=1.2

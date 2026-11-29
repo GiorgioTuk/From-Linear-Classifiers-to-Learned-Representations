@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homework ML · esplorazione dei risultati</title>
+<style>
+  :root { --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8884; --grid:#e3e2de; --bg:#f7f6f3; --card:#ffffff;
+          --c0:#2a78d6; --c1:#eb6834; --cur:#2a78d6; --other:#c9c6bf; --good:#1baf7a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { padding: 16px 24px 8px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .sub { color: var(--ink2); font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-end; padding: 10px 24px 12px;
+              background: var(--card); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid);
+              position: sticky; top: 0; z-index: 5; }
+  .ctl > label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+                 color: var(--ink2); margin-bottom: 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--grid); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 5px 11px; font: inherit; cursor: pointer; color: var(--ink); }
+  .seg button + button { border-left: 1px solid var(--grid); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .seg button:disabled { color: #c4c2bd; cursor: default; }
+  select { font: inherit; padding: 5px 8px; border: 1px solid var(--grid); border-radius: 7px; background: #fff; }
+  .stepctl { display: flex; align-items: center; gap: 10px; }
+  .stepctl input[type=range] { width: 280px; accent-color: var(--ink); }
+  #play { width: 36px; height: 30px; border: 1px solid var(--grid); background: #fff; border-radius: 7px;
+          cursor: pointer; font-size: 13px; }
+  #steplabel { font-variant-numeric: tabular-nums; min-width: 110px; color: var(--ink2); }
+  main { display: grid; grid-template-columns: minmax(340px, 500px) minmax(0, 1fr); gap: 18px; padding: 18px 24px 30px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--grid); border-radius: 9px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .wide { grid-column: 1 / -1; }
+  #map { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--ink2); }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .line { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--ink); margin-right: 5px; vertical-align: 3px; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+  .kpi { border: 1px solid var(--grid); border-radius: 7px; padding: 6px 9px; }
+  .kpi .k { font-size: 11px; color: var(--ink2); }
+  .kpi .v { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .chart .ct { font-size: 12.5px; color: var(--ink2); margin-bottom: 2px; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; cursor: crosshair; }
+  .note { color: var(--ink2); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--ink2); font-size: 12px; border-bottom: 1px solid var(--grid); padding: 6px 8px; }
+  td { padding: 5px 8px; border-bottom: 1px solid #f0efeb; font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f4f3ef; }
+  tbody tr.cur { background: #e8f0fb; }
+  .star { color: var(--good); font-weight: 600; }
+  #tip { position: fixed; pointer-events: none; background: rgba(11,11,11,.9); color: #fff; font-size: 12px;
+         padding: 6px 8px; border-radius: 6px; display: none; z-index: 10; white-space: nowrap; }
+  #err { display: none; background: #fbe3d8; color: #7a2a0c; padding: 8px 24px; font-family: monospace; }
+  ul.help { margin: 0; padding-left: 18px; color: var(--ink2); }
+  ul.help li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<div id="err"></div>
+<header>
+  <h1>Homework ML · esplorazione dei risultati</h1>
+  <div class="sub">Generata da <code>results/</code> con <code>python dashboard/build_dashboard.py</code>. Mostra solo
+    punti di <b>training</b> e metriche di training e <b>validation</b>: il test non è usato.</div>
+</header>
+
+<div class="controls">
+  <div class="ctl"><label>Dataset</label><div class="seg" id="segD"></div></div>
+  <div class="ctl"><label>Modello</label><div class="seg" id="segM"></div></div>
+  <div class="ctl"><label>Configurazione</label><select id="selC"></select></div>
+  <div class="ctl"><label>Seed (rete)</label><div class="seg" id="segS"></div></div>
+  <div class="ctl"><label>Passo di training</label>
+    <div class="stepctl"><button id="play" title="Riproduci il training">▶</button>
+      <input type="range" id="step" min="0" max="1000" step="10"><span id="steplabel"></span></div></div>
+</div>
+
+<main>
+  <section class="card">
+    <h2 id="maptitle"></h2>
+    <canvas id="map"></canvas>
+    <div class="legend" id="legend"></div>
+    <div class="info" id="info"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="chartstitle"></h2>
+    <div id="charts"></div>
+  </section>
+
+  <section class="card wide">
+    <h2 id="tabletitle"></h2>
+    <div id="table"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Come leggere</h2>
+    <ul class="help">
+      <li><b>Sfondo</b>: la classe che il modello prevede in quel punto. Pallido vicino alla frontiera, dove la probabilità è vicina a 1/2 (per la SVM: dentro il margine).</li>
+      <li><b>Slider e ▶</b>: la frontiera al passo scelto del gradient descent. Prova la rete h = 2 su xor con i tre seed, poi h = 16.</li>
+      <li><b>Linee tratteggiate</b>: negli errori, il minimo possibile (errore di Bayes, dovuto alle etichette girate apposta); nelle loss, ln 2 ≈ 0.693, cioè probabilità 1/2 per tutti.</li>
+      <li><b>Diagnosi rapida</b>: errore alto con ogni seed e ogni λ → limite della classe; risultati molto diversi tra seed → ottimizzazione; errore vicino al minimo → resta solo il rumore.</li>
+    </ul>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+window.addEventListener('error', e => { const b = document.getElementById('err'); b.style.display = 'block'; b.textContent = 'Errore JavaScript: ' + e.message; });
+
+const MODELS = [
+  { id: 'logistic', label: 'Logistica' },
+  { id: 'logistic_phi', label: 'Logistica + φ' },
+  { id: 'network', label: 'Rete ReLU' },
+  { id: 'svm', label: 'SVM lineare' },
+];
+const DATASETS = ['linear', 'xor', 'circles'];
+const SEEDS = [0, 1, 2];
+const C0 = [42, 120, 214], C1 = [235, 104, 52], INK = [11, 11, 11];
+const state = { d: 'xor', m: 'network', c: null, s: 0, t: DATA.n_steps };
+const pct = v => (100 * v).toFixed(1) + '%';
+const $ = id => document.getElementById(id);
+
+// ------------------------------------------------------------------ state helpers
+function cfgList() { return DATA.configs[state.d][state.m]; }
+function currentCfg() {
+  const L = cfgList();
+  return L.find(c => c.id === state.c) || L.find(c => c.selected) || L[0];
+}
+function currentRun() {
+  const c = currentCfg();
+  return c.runs ? DATA.runs[c.runs[state.m === 'network' ? state.s : 0]] : null;
+}
+function stepIndex(run) {
+  let k = run.steps.length - 1;
+  while (k > 0 && run.steps[k] > state.t) k--;
+  return k;
+}
+function sanitize() {
+  if (!DATASETS.includes(state.d)) state.d = 'xor';
+  if (!MODELS.some(m => m.id === state.m) || DATA.configs[state.d][state.m].length === 0) state.m = 'logistic';
+  if (!cfgList().some(c => c.id === state.c)) state.c = (cfgList().find(c => c.selected) || cfgList()[0]).id;
+  if (!SEEDS.includes(state.s)) state.s = 0;
+  state.t = Math.max(0, Math.min(DATA.n_steps, Math.round(state.t / 10) * 10));
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.has('d')) state.d = p.get('d');
+  if (p.has('m')) state.m = p.get('m');
+  if (p.has('c')) state.c = p.get('c');
+  if (p.has('s')) state.s = +p.get('s');
+  if (p.has('t')) state.t = +p.get('t');
+}
+function writeHash() {
+  const p = new URLSearchParams({ d: state.d, m: state.m, c: state.c, s: state.s, t: state.t });
+  history.replaceState(null, '', '#' + p.toString());
+}
+
+// ------------------------------------------------------------------ models
+function makeScorer() {
+  const cfg = currentCfg();
+  if (state.m === 'svm') {
+    const s = cfg.svm, mu = s.std.mean, sc = s.std.scale, w = s.coef, b = s.intercept;
+    const a = [w[0] / sc[0], w[1] / sc[1]], c = b - a[0] * mu[0] - a[1] * mu[1];   // score in raw coordinates
+    return { kind: 'svm', a, c, f: (x1, x2) => c + a[0] * x1 + a[1] * x2 };
+  }
+  const run = currentRun(), P = run.params[stepIndex(run)], mu = run.std.mean, sc = run.std.scale;
+  if (run.kind === 'logistic') {
+    const w = P.w, b = P.b, phi = run.phi;
+    return { kind: 'prob', f: (x1, x2) => {
+      let z = b + w[0] * (x1 - mu[0]) / sc[0] + w[1] * (x2 - mu[1]) / sc[1];
+      if (phi) z += w[2] * ((phi === 'xor' ? x1 * x2 : x1 * x1 + x2 * x2) - mu[2]) / sc[2];
+      return z;
+    } };
+  }
+  const W1 = P.W1, b1 = P.b1, W2 = P.W2[0], b2 = P.b2, h = b1.length;
+  return { kind: 'prob', f: (x1, x2) => {
+    const u1 = (x1 - mu[0]) / sc[0], u2 = (x2 - mu[1]) / sc[1];
+    let z = b2;
+    for (let k = 0; k < h; k++) { const a = W1[k][0] * u1 + W1[k][1] * u2 + b1[k]; if (a > 0) z += W2[k] * a; }
+    return z;
+  } };
+}
+
+// ------------------------------------------------------------------ map
+const N = 220;
+const off = document.createElement('canvas'); off.width = N; off.height = N;
+function frame() {
+  const [xa, xb, ya, yb] = DATA.datasets[state.d].lim;
+  const span = Math.max(xb - xa, yb - ya);
+  return { x0: (xa + xb) / 2 - span / 2, y1: (ya + yb) / 2 + span / 2, span };
+}
+function drawMap() {
+  const cv = $('map'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth * dpr;
+  cv.width = W; cv.height = W;
+  const ctx = cv.getContext('2d'), fr = frame(), sc = makeScorer();
+  const cls = new Uint8Array(N * N), conf = new Float32Array(N * N);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const z = sc.f(fr.x0 + (j + 0.5) / N * fr.span, fr.y1 - (i + 0.5) / N * fr.span), k = i * N + j;
+    if (sc.kind === 'svm') { cls[k] = z > 0 ? 1 : 0; conf[k] = Math.min(1, Math.abs(z)); }
+    else { cls[k] = z >= 0 ? 1 : 0; conf[k] = Math.abs(2 / (1 + Math.exp(-z)) - 1); }
+  }
+  const octx = off.getContext('2d'), img = octx.createImageData(N, N);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const k = i * N + j;
+    const edge = sc.kind !== 'svm' && ((j + 1 < N && cls[k] !== cls[k + 1]) || (i + 1 < N && cls[k] !== cls[k + N]));
+    const base = cls[k] ? C1 : C0, t = sc.kind === 'svm' ? 0.08 + 0.22 * conf[k] : 0.10 + 0.42 * conf[k];
+    const rgb = edge ? INK : base.map(c => Math.round(255 * (1 - t) + c * t));
+    img.data.set([rgb[0], rgb[1], rgb[2], 255], 4 * k);
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, W, W);
+  const ds = DATA.datasets[state.d], r = 1.35 * dpr;
+  const sv = new Uint8Array(ds.y.length);
+  if (sc.kind === 'svm') for (const i of currentCfg().svm.support) sv[i] = 1;
+  const layers = sc.kind === 'svm' ? [[0, 0.18, r], [1, 0.95, 1.5 * r]] : [[null, 0.85, r]];
+  for (const [isSv, alpha, rad] of layers) for (const c of [0, 1]) {
+    ctx.fillStyle = c ? `rgba(235,104,52,${alpha})` : `rgba(42,120,214,${alpha})`;
+    ctx.beginPath();
+    for (let i = 0; i < ds.y.length; i++) {
+      if (ds.y[i] !== c || (isSv !== null && sv[i] !== isSv)) continue;
+      const px = (ds.x1[i] - fr.x0) / fr.span * W, py = (fr.y1 - ds.x2[i]) / fr.span * W;
+      ctx.moveTo(px + rad, py); ctx.arc(px, py, rad, 0, 2 * Math.PI);
+    }
+    ctx.fill();
+  }
+  if (sc.kind === 'svm') {
+    drawLevel(ctx, sc, 0, W, fr, [], 2 * dpr);
+    drawLevel(ctx, sc, 1, W, fr, [6 * dpr, 4 * dpr], 1.2 * dpr);
+    drawLevel(ctx, sc, -1, W, fr, [6 * dpr, 4 * dpr], 1.2 * dpr);
+  }
+}
+function drawLevel(ctx, sc, level, W, fr, dash, width) {
+  // the line {score = level} of a linear rule, clipped to the visible square
+  const [a1, a2] = sc.a;
+  if (Math.hypot(a1, a2) < 1e-9) return;                     // constant rule: no line at all
+  let p, q;
+  if (Math.abs(a2) >= Math.abs(a1)) {
+    const xs = [fr.x0, fr.x0 + fr.span];
+    [p, q] = xs.map(x => [x, (level - sc.c - a1 * x) / a2]);
+  } else {
+    const ys = [fr.y1, fr.y1 - fr.span];
+    [p, q] = ys.map(y => [(level - sc.c - a2 * y) / a1, y]);
+  }
+  const px = v => (v[0] - fr.x0) / fr.span * W, py = v => (fr.y1 - v[1]) / fr.span * W;
+  ctx.save(); ctx.setLineDash(dash); ctx.lineWidth = width; ctx.strokeStyle = '#0b0b0b';
+  ctx.beginPath(); ctx.moveTo(px(p), py(p)); ctx.lineTo(px(q), py(q)); ctx.stroke(); ctx.restore();
+}
+
+// ------------------------------------------------------------------ info tiles
+function drawInfo() {
+  const cfg = currentCfg(), floor = DATA.bayes[state.d];
+  let tiles;
+  if (state.m === 'svm') {
+    const margin = cfg.w_norm < 1e-2 ? 'nessuna retta' : (2 / cfg.w_norm).toFixed(2);
+    tiles = [['errore training', pct(cfg.train_error)], ['errore validation', pct(cfg.val_error)],
+             [`vettori di supporto (su ${DATA.datasets[state.d].y.length})`, cfg.n_sv],
+             ['‖w‖', cfg.w_norm.toFixed(3)], ['margine 2/‖w‖', margin], ['minimo possibile', pct(floor)]];
+  } else {
+    const run = currentRun(), k = stepIndex(run), h = run.hist;
+    tiles = [['errore training', pct(h.train_error[k])], ['errore validation', pct(h.val_error[k])],
+             ['CE validation', h.val_ce[k].toFixed(3)], ['obiettivo', h.train_objective[k].toFixed(3)],
+             ['minimo possibile', pct(floor)]];
+  }
+  $('legend').innerHTML = '<span><span class="sw" style="background:var(--c0)"></span>classe 0</span>' +
+    '<span><span class="sw" style="background:var(--c1)"></span>classe 1</span>' +
+    '<span><span class="line"></span>frontiera</span>' + (state.m === 'svm'
+      ? '<span><span class="line" style="border-top-style:dashed;border-top-width:1.5px"></span>margine (punteggio ±1)</span>' +
+        '<span>punti pieni = vettori di supporto, sbiaditi = gli altri</span>'
+      : '<span>colore più intenso = modello più sicuro</span>');
+  $('info').innerHTML = tiles.map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const model = MODELS.find(m => m.id === state.m).label;
+  const seed = state.m === 'network' ? ` · seed ${state.s}` : '';
+  const when = state.m === 'svm' ? 'soluzione finale' : `passo ${state.t}`;
+  $('maptitle').textContent = `${state.d} · ${model} · ${cfg.label}${seed} · ${when}`;
+}
+
+// ------------------------------------------------------------------ charts
+const METRICS = [
+  { k: 'train_objective', t: 'Obiettivo di training (regolarizzato)', type: 'loss' },
+  { k: 'val_ce', t: 'Cross-entropy di validation', type: 'loss' },
+  { k: 'train_error', t: 'Errore di training', type: 'err' },
+  { k: 'val_error', t: 'Errore di validation', type: 'err' },
+];
+const CW = 340, CH = 180, ML = 44, MR = 12, MT = 10, MB = 24;
+function drawCharts() {
+  const box = $('charts');
+  $('chartstitle').innerHTML = state.m === 'svm'
+    ? 'Confronto tra i tre valori di C <span class="note" style="font-weight:400">· la SVM non ha passi di training: clicca un punto per cambiare C</span>'
+    : 'Curve del training <span class="note" style="font-weight:400">· passa il mouse per i valori, clicca per spostare il passo</span>';
+  if (state.m === 'svm') { drawSvmPanels(box); return; }
+  const runs = currentCfg().runs.map(k => DATA.runs[k]), cur = state.m === 'network' ? state.s : 0;
+  box.innerHTML = METRICS.map((m, i) => `<div class="chart"><div class="ct">${m.t}</div><svg id="ch${i}" viewBox="0 0 ${CW} ${CH}"></svg></div>`).join('');
+  METRICS.forEach((m, i) => renderChart($('ch' + i), m, runs, cur));
+}
+function renderChart(svg, m, runs, cur) {
+  const ref = m.type === 'err' ? DATA.bayes[state.d] : DATA.ln2;
+  const all = runs.flatMap(r => r.hist[m.k]).concat([ref]);
+  let lo = m.type === 'err' ? 0 : Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo) * 0.06 || 0.05; hi += pad; if (m.type !== 'err') lo -= pad;
+  const X = s => ML + s / DATA.n_steps * (CW - ML - MR), Y = v => MT + (hi - v) / (hi - lo) * (CH - MT - MB);
+  const fmt = v => m.type === 'err' ? (100 * v).toFixed(0) + '%' : v.toFixed(2);
+  let g = '';
+  for (let q = 0; q <= 4; q++) {
+    const v = lo + (hi - lo) * q / 4;
+    g += `<line x1="${ML}" x2="${CW - MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eeede9"/>` +
+         `<text x="${ML - 5}" y="${Y(v) + 3.5}" font-size="10" text-anchor="end" fill="#8a8884">${fmt(v)}</text>`;
+  }
+  for (const s of [0, 250, 500, 750, 1000])
+    g += `<text x="${X(s)}" y="${CH - 6}" font-size="10" text-anchor="middle" fill="#8a8884">${s}</text>`;
+  g += `<line x1="${ML}" x2="${CW - MR}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#52514e" stroke-dasharray="4 3"/>` +
+       `<text x="${CW - MR}" y="${m.type === 'err' && Y(ref) + 14 < CH - MB ? Y(ref) + 13 : Y(ref) - 4}" font-size="10" text-anchor="end" fill="#52514e">` +
+       `${m.type === 'err' ? 'minimo possibile ' + pct(ref) : 'ln 2'}</text>`;
+  const order = runs.map((r, i) => i).filter(i => i !== cur).concat([cur]);
+  for (const i of order) {
+    const r = runs[i], pts = r.steps.map((s, k) => `${X(s).toFixed(1)},${Y(r.hist[m.k][k]).toFixed(1)}`).join(' ');
+    g += `<polyline points="${pts}" fill="none" stroke="${i === cur ? 'var(--cur)' : 'var(--other)'}" stroke-width="${i === cur ? 2 : 1.3}"/>`;
+  }
+  const rc = runs[cur], kc = stepIndex(rc);
+  g += `<line x1="${X(state.t)}" x2="${X(state.t)}" y1="${MT}" y2="${CH - MB}" stroke="#0b0b0b" stroke-width="1"/>` +
+       `<circle cx="${X(rc.steps[kc])}" cy="${Y(rc.hist[m.k][kc])}" r="3.5" fill="var(--cur)" stroke="#fff" stroke-width="1.5"/>` +
+       `<line class="hover" x1="0" x2="0" y1="${MT}" y2="${CH - MB}" stroke="#8a8884" stroke-dasharray="2 2" visibility="hidden"/>` +
+       `<rect x="${ML}" y="${MT}" width="${CW - ML - MR}" height="${CH - MT - MB}" fill="transparent"/>`;
+  svg.innerHTML = g;
+  const hoverLine = svg.querySelector('.hover'), tip = $('tip');
+  const stepAt = e => {
+    const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * CW;
+    return Math.max(0, Math.min(DATA.n_steps, Math.round((x - ML) / (CW - ML - MR) * DATA.n_steps / 10) * 10));
+  };
+  svg.onmousemove = e => {
+    const s = stepAt(e), k = s / 10;
+    hoverLine.setAttribute('x1', X(s)); hoverLine.setAttribute('x2', X(s)); hoverLine.setAttribute('visibility', 'visible');
+    const lines = runs.map((r, i) => {
+      const who = runs.length > 1 ? `seed ${i}: ` : '';
+      const txt = who + (m.type === 'err' ? pct(r.hist[m.k][k]) : r.hist[m.k][k].toFixed(4));
+      return i === cur ? `<b>${txt}</b>` : txt;
+    });
+    tip.innerHTML = `passo ${s}<br>` + lines.join('<br>');
+    tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px';
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; hoverLine.setAttribute('visibility', 'hidden'); };
+  svg.onclick = e => { stop(); state.t = stepAt(e); renderDynamic(); };
+}
+
+// ------------------------------------------------------------------ SVM panels
+function drawSvmPanels(box) {
+  const cfgs = cfgList(), cur = cfgs.findIndex(c => c.id === currentCfg().id), n = DATA.datasets[state.d].y.length;
+  const panel = (id, title) => `<div class="chart"><div class="ct">${title}</div><svg id="${id}" viewBox="0 0 ${CW} ${CH}"></svg></div>`;
+  box.innerHTML = panel('sv0', 'Errore al variare di C') + panel('sv1', `Vettori di supporto (su ${n} punti)`) +
+    panel('sv2', '‖w‖ · il margine è largo 2/‖w‖') +
+    `<div class="chart"><div class="ct">Cosa fa C</div><div class="note" style="font-size:13px;line-height:1.5">${svmExplanation(cfgs)}</div></div>`;
+  const labels = cfgs.map(c => c.label);
+  catChart($('sv0'), labels, [
+    { name: 'training', values: cfgs.map(c => c.train_error), color: '#8a8884' },
+    { name: 'validation', values: cfgs.map(c => c.val_error), color: 'var(--cur)' }],
+    { fmt: pct, yMin: 0, ref: DATA.bayes[state.d], refLabel: 'minimo possibile ' + pct(DATA.bayes[state.d]), cur });
+  catChart($('sv1'), labels, [{ name: 'vettori di supporto', values: cfgs.map(c => c.n_sv), color: 'var(--cur)' }],
+    { fmt: v => String(Math.round(v)), yMin: 0, cur });
+  catChart($('sv2'), labels, [{ name: '‖w‖', values: cfgs.map(c => c.w_norm), color: 'var(--cur)' }],
+    { fmt: v => (v > 0 && v < 0.01 ? v.toExponential(1) : v.toFixed(2)), yMin: 0, cur });
+}
+function svmExplanation(cfgs) {
+  const same = cfgs.every(c => c.val_error === cfgs[0].val_error), chosen = cfgs.find(c => c.selected);
+  let s = '<b>C</b> pesa le violazioni del margine (una somma di hinge sui punti di training). ' +
+    '<b>C piccolo</b>: margine largo, tanti punti dentro il margine, quindi tanti vettori di supporto. ' +
+    '<b>C grande</b>: margine stretto, poca regolarizzazione.<br><br>';
+  if (cfgs.every(c => c.w_norm < 1e-2))
+    s += `Su <b>${state.d}</b> i pesi sono ≈ 0 per ogni C: nessuna retta aiuta, e la SVM prevede una sola classe ovunque (niente frontiera).`;
+  else if (same && cfgs[0].val_error > 0.3)
+    s += `Su <b>${state.d}</b> ogni C dà lo stesso errore (${pct(cfgs[0].val_error)}): una retta non separa questi dati, e C non cambia la sostanza.`;
+  else if (same)
+    s += `Su <b>${state.d}</b> tutti i C hanno lo stesso errore di validation, quindi vince ${chosen.label} per la regola di pareggio (il C più piccolo). Cambia solo il margine: confronta i vettori di supporto.`;
+  else
+    s += `Su <b>${state.d}</b> vince ${chosen.label}, quello con l'errore di validation più basso.`;
+  return s + '<br><br>Clicca un punto dei grafici per cambiare C.';
+}
+function catChart(svg, labels, series, o) {
+  const n = labels.length;
+  const all = series.flatMap(s => s.values).concat(o.ref != null ? [o.ref] : []);
+  const lo = o.yMin != null ? o.yMin : Math.min(...all);
+  let hi = o.yMax != null ? o.yMax : Math.max(...all);
+  if (o.yMax == null) hi += (hi - lo) * 0.15 || 0.05;
+  const X = i => ML + (i + 0.5) / n * (CW - ML - MR), Y = v => MT + (hi - v) / (hi - lo) * (CH - MT - MB);
+  const bw = (CW - ML - MR) / n;
+  let g = `<rect x="${X(o.cur) - bw / 2}" y="${MT}" width="${bw}" height="${CH - MT - MB}" fill="#e8f0fb"/>`;
+  for (let q = 0; q <= 4; q++) {
+    const v = lo + (hi - lo) * q / 4;
+    g += `<line x1="${ML}" x2="${CW - MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eeede9"/>` +
+         `<text x="${ML - 5}" y="${Y(v) + 3.5}" font-size="10" text-anchor="end" fill="#8a8884">${o.fmt(v)}</text>`;
+  }
+  labels.forEach((l, i) => g += `<text x="${X(i)}" y="${CH - 6}" font-size="10.5" text-anchor="middle" ` +
+    `fill="${i === o.cur ? '#0b0b0b' : '#8a8884'}" font-weight="${i === o.cur ? 600 : 400}">${l}</text>`);
+  if (o.ref != null)
+    g += `<line x1="${ML}" x2="${CW - MR}" y1="${Y(o.ref)}" y2="${Y(o.ref)}" stroke="#52514e" stroke-dasharray="4 3"/>` +
+         `<text x="${CW - MR}" y="${Y(o.ref) + 13 < CH - MB ? Y(o.ref) + 13 : Y(o.ref) - 4}" font-size="10" text-anchor="end" fill="#52514e">${o.refLabel}</text>`;
+  for (const s of series) {
+    g += `<polyline points="${s.values.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="1.6"/>`;
+    s.values.forEach((v, i) => g += `<circle cx="${X(i)}" cy="${Y(v)}" r="${i === o.cur ? 5.5 : 4}" fill="${s.color}" stroke="#fff" stroke-width="1.5"/>`);
+  }
+  if (series.length > 1)
+    g += series.map((s, k) => `<g transform="translate(${ML + 8 + k * 92},${MT + 6})"><line x1="0" x2="14" y1="0" y2="0" stroke="${s.color}" stroke-width="2"/>` +
+      `<text x="18" y="3.5" font-size="10" fill="#52514e">${s.name}</text></g>`).join('');
+  g += `<rect x="${ML}" y="${MT}" width="${CW - ML - MR}" height="${CH - MT - MB}" fill="transparent"/>`;
+  svg.innerHTML = g;
+  const tip = $('tip');
+  const idxAt = e => { const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * CW;
+    return Math.max(0, Math.min(n - 1, Math.floor((x - ML) / bw))); };
+  svg.onmousemove = e => {
+    const i = idxAt(e);
+    tip.innerHTML = `<b>${labels[i]}</b><br>` + series.map(s => `${s.name}: ${o.fmt(s.values[i])}`).join('<br>');
+    tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px';
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; };
+  svg.onclick = e => { state.c = cfgList()[idxAt(e)].id; tip.style.display = 'none'; render(); };
+}
+
+// ------------------------------------------------------------------ table
+function drawTable() {
+  $('tabletitle').textContent = `Tutti i candidati su ${state.d} (validation) · clicca una riga per vederla`;
+  let rows = '';
+  for (const m of MODELS) for (const c of DATA.configs[state.d][m.id]) {
+    const on = m.id === state.m && c.id === currentCfg().id;
+    const val = m.id === 'network' ? `${pct(c.val_error)} ± ${(100 * c.val_error_std).toFixed(1)}` : pct(c.val_error);
+    const seeds = c.per_seed ? c.per_seed.map(pct).join(' · ') : '';
+    rows += `<tr class="${on ? 'cur' : ''}" data-m="${m.id}" data-c="${c.id}"><td>${m.label}</td><td>${c.label}</td>` +
+      `<td class="num">${pct(c.train_error)}</td><td class="num">${val}</td>` +
+      `<td class="num">${c.val_ce == null ? '—' : c.val_ce.toFixed(3)}</td><td>${seeds}</td>` +
+      `<td>${c.selected ? '<span class="star">★ scelta</span>' : ''}</td></tr>`;
+  }
+  $('table').innerHTML = `<table><thead><tr><th>Modello</th><th>Configurazione</th><th class="num">errore training</th>` +
+    `<th class="num">errore validation</th><th class="num">CE validation</th><th>validation per seed</th><th></th></tr></thead>` +
+    `<tbody>${rows}</tbody></table>` +
+    `<p class="note" style="margin:8px 0 0">Minimo possibile su ${state.d}: ${pct(DATA.bayes[state.d])}. ` +
+    `Per la rete: media ± deviazione standard (ddof = 1) sui seed 0, 1, 2. La SVM non dà probabilità: niente CE.</p>`;
+  $('table').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => {
+    stop(); state.m = tr.dataset.m; state.c = tr.dataset.c; render();
+  });
+}
+
+// ------------------------------------------------------------------ controls
+function seg(el, items, current, onPick, disabled = () => false) {
+  el.innerHTML = '';
+  for (const [value, label] of items) {
+    const b = document.createElement('button');
+    b.textContent = label; b.disabled = disabled(value); b.className = value === current && !b.disabled ? 'on' : '';
+    b.onclick = () => { stop(); onPick(value); render(); };
+    el.appendChild(b);
+  }
+}
+function drawControls() {
+  seg($('segD'), DATASETS.map(d => [d, d]), state.d, v => { state.d = v; state.c = null; });
+  seg($('segM'), MODELS.map(m => [m.id, m.label]), state.m, v => { state.m = v; state.c = null; },
+      v => DATA.configs[state.d][v].length === 0);
+  seg($('segS'), SEEDS.map(s => [s, String(s)]), state.s, v => { state.s = v; }, () => state.m !== 'network');
+  $('selC').innerHTML = cfgList().map(c => `<option value="${c.id}" ${c.id === currentCfg().id ? 'selected' : ''}>` +
+    `${c.label}${c.selected ? '  ★ scelta' : ''}</option>`).join('');
+  const svm = state.m === 'svm';
+  $('step').disabled = svm; $('play').disabled = svm;
+  $('step').value = state.t;
+  $('steplabel').textContent = svm ? 'nessun passo (SVM)' : `passo ${state.t} / ${DATA.n_steps}`;
+}
+$('selC').onchange = e => { stop(); state.c = e.target.value; render(); };
+$('step').oninput = e => { stop(); state.t = +e.target.value; renderDynamic(); };
+
+let timer = null;
+function stop() { if (timer) { clearInterval(timer); timer = null; $('play').textContent = '▶'; } }
+$('play').onclick = () => {
+  if (timer) { stop(); return; }
+  if (state.t >= DATA.n_steps) state.t = 0;
+  $('play').textContent = '❚❚';
+  timer = setInterval(() => {
+    state.t = Math.min(DATA.n_steps, state.t + 10);
+    renderDynamic();
+    if (state.t >= DATA.n_steps) stop();
+  }, 55);
+};
+
+// ------------------------------------------------------------------ render
+function renderDynamic() {
+  sanitize();
+  $('step').value = state.t;
+  if (state.m !== 'svm') $('steplabel').textContent = `passo ${state.t} / ${DATA.n_steps}`;
+  drawMap(); drawInfo(); drawCharts(); writeHash();
+}
+function render() { sanitize(); drawControls(); drawTable(); renderDynamic(); }
+window.addEventListener('resize', () => drawMap());
+
+readHash();
+render();
+</script>
+</body>
+</html>
