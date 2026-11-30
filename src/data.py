@@ -36,18 +36,23 @@ class Standardizer:
     """
 
     def fit(self, X):
+        """Store the per-column mean and scale of X (the training split); returns self."""
         self.mean_ = X.mean(axis=0)
         std = X.std(axis=0, ddof=0)
-        self.scale_ = np.where(std == 0, 1.0, std)
+        self.scale_ = np.where(std == 0, 1.0, std)   # a constant feature keeps scale 1
         return self
 
     def transform(self, X):
+        """Apply the stored transformation to any array with the same columns."""
         return (X - self.mean_) / self.scale_
 
     def to_dict(self):
+        """The fitted values as plain lists, for the JSON results files."""
         return {"mean": self.mean_.tolist(), "scale": self.scale_.tolist()}
 
 
+# Feature maps of Experiment B: one extra coordinate makes the classes linearly separable
+# up to noise (sign of x1 * x2 for xor, squared radius for circles).
 def phi_xor(X):
     """(x1, x2) -> (x1, x2, x1 * x2), applied to RAW coordinates."""
     return np.column_stack([X[:, 0], X[:, 1], X[:, 0] * X[:, 1]])
@@ -58,7 +63,7 @@ def phi_circles(X):
     return np.column_stack([X[:, 0], X[:, 1], X[:, 0] ** 2 + X[:, 1] ** 2])
 
 
-FEATURE_MAPS = {"xor": phi_xor, "circles": phi_circles}
+FEATURE_MAPS = {"xor": phi_xor, "circles": phi_circles}   # none for linear: it is already separable
 
 
 def prepare(data, feature_map=None):

@@ -7,6 +7,10 @@ Stages
   4. linear SVM (sklearn SVC): Experiment A, every C;
   5. Experiment C: the models selected on VALIDATION are frozen, and only then
      evaluated once on the test split; results table and report figures.
+
+Stages 1-4 run dataset by dataset and never evaluate a model on the test split. Every output file
+is written to results/ (see save_results for the list) and the figures to
+results/figures/. A typical run takes well under a minute on a laptop.
 """
 import csv
 import json
@@ -27,10 +31,12 @@ from src.training import select_logistic, select_network, train
 
 CHECK_SEED = 12345   # random parameters used only inside the implementation checks
 
+# Final metrics copied from the last recorded step of every training run.
 FINAL_KEYS = ("train_objective", "train_ce", "train_error", "val_ce", "val_error")
 
 
 def write_csv(path, rows):
+    """Write a list of dicts with the same keys as a UTF-8 CSV file (header = keys of the first row)."""
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -45,7 +51,7 @@ def _rounded(params):
 
 
 def snapshot_recorder(store, key):
-    """Callback for train(): keeps the parameters at every recorded step."""
+    """Callback for train(): keeps the parameters at every recorded step in store[key]."""
     store[key] = []
     return lambda step, model: store[key].append({"step": step, **_rounded(model.parameters())})
 
@@ -57,7 +63,9 @@ def summarize_run(run, n_val):
         "status": run["status"],
         "steps_done": run["steps_done"],
         **{k: run["final"][k] for k in FINAL_KEYS},
+        # integer number of validation mistakes: lets the selection detect exact ties
         "val_errors_count": int(round(run["final"]["val_error"] * n_val)),
+        # gradient descent with a small enough step should never increase the objective
         "objective_never_increased": bool(np.all(np.diff(objectives) <= 1e-12)),
         "time_total_s": run["time_total_s"],
         "time_updates_only_s": run["time_updates_only_s"],
@@ -66,10 +74,14 @@ def summarize_run(run, n_val):
 
 # ============================================================ Experiments A and B
 def run_logistic(name, features, U, y, progress, snapshots):
-    """One logistic model per lambda; lambda chosen on validation (tie -> larger lambda)."""
+    """Train one logistic model per lambda; lambda is chosen on validation (tie -> larger lambda).
+
+    U, y are the prepared splits of one feature set ("original" or "phi_<dataset>").
+    Returns (candidates, history rows, parameters by lambda, trained models by lambda, chosen candidate).
+    """
     candidates, history_rows, models, trained = [], [], {}, {}
     for lam in config.LOGISTIC_LAMBDAS:
-        progress.start(f"{name} · logistica {features} · λ={lam:g}")
+        progress.start(f"{name} · logistic {features} · λ={lam:g}")
         model = LogisticRegression(n_features=U["train"].shape[1], lam=lam, lr=config.LOGISTIC_LR)
         run = train(model, U["train"], y["train"], U["val"], y["val"],
                     on_log=snapshot_recorder(snapshots, f"{name}|logistic|{features}|lam={lam}"))
@@ -86,14 +98,18 @@ def run_logistic(name, features, U, y, progress, snapshots):
 
 
 def run_network(name, U, y, progress, snapshots):
-    """Every (h, lambda) with seeds 0, 1, 2, each initialized from scratch.
-    The configuration is chosen on the mean validation error over the seeds."""
+    """Train every (h, lambda) with seeds 0, 1, 2, each initialized from scratch.
+
+    The configuration is chosen on the mean validation error over the seeds.
+    Returns (one row per run, one row per configuration, history rows,
+    parameters by run, trained models by (h, lambda, seed), chosen configuration).
+    """
     runs, configs, history_rows, models, trained = [], [], [], {}, {}
     for h in config.NETWORK_HIDDEN:
         for lam in config.NETWORK_LAMBDAS:
             seed_rows = []
             for seed in config.NETWORK_SEEDS:
-                progress.start(f"{name} · rete h={h} λ={lam:g} seed {seed}")
+                progress.start(f"{name} · network h={h} λ={lam:g} seed {seed}")
                 model = NeuralNetwork(n_features=U["train"].shape[1], hidden=h, lam=lam,
                                       lr=config.NETWORK_LR, seed=seed)
                 run = train(model, U["train"], y["train"], U["val"], y["val"],
@@ -106,6 +122,7 @@ def run_network(name, U, y, progress, snapshots):
                 models[f"h={h},lam={lam},seed={seed}"] = model.parameters()
                 trained[(h, lam, seed)] = model
                 progress.finish()
+            # one summary row per configuration: mean and spread over the seeds
             summary = {"dataset": name, "h": h, "lam": lam,
                        "all_runs_finished": all(r["status"] == "ok" for r in seed_rows),
                        "val_errors_count_total": sum(r["val_errors_count"] for r in seed_rows)}
@@ -124,7 +141,7 @@ def run_network(name, U, y, progress, snapshots):
 
 
 def run_svm(name, U, y, progress):
-    """One SVC per C on the standardized original inputs; C chosen on validation
+    """Fit one SVC per C on the standardized original inputs; C is chosen on validation
     (tie -> smaller C). Also returns the prediction check of the first fitted model."""
     candidates, models, trained, check = [], {}, {}, None
     for C in config.SVM_C:
@@ -144,6 +161,7 @@ def run_svm(name, U, y, progress):
 
 
 def total_runs():
+    """Number of trainings/fits in the whole pipeline (the length of the progress bar)."""
     per_dataset = {name: len(config.LOGISTIC_LAMBDAS) * (1 + (name in FEATURE_MAPS))
                    + len(config.NETWORK_HIDDEN) * len(config.NETWORK_LAMBDAS) * len(config.NETWORK_SEEDS)
                    + len(config.SVM_C) for name in config.DATASETS}
@@ -158,13 +176,19 @@ def predictor(entry, index=0):
 
 
 def report_figures(frozen, raw, log_hist, net_hist, out_dir):
+    """Draw the two report figures from the frozen selected models.
+
+    decision_regions: one row per dataset, one panel per model family (the network
+    panel shows seed 0). training_curves: logistic regression and the three network
+    seeds on config.CURVES_DATASET, from the histories recorded during training.
+    """
     rows = []
     for name in config.DATASETS:
         e = {x["family"]: x for x in frozen[name]}
         cells = [(f"Logistic ({e['logistic']['hyper']})", predictor(e["logistic"]))]
         if "logistic_phi" in e:
             cells.append((f"Logistic + $\\varphi$ ({e['logistic_phi']['hyper']})", predictor(e["logistic_phi"])))
-        else:
+        else:   # the assignment defines no feature map for the linear dataset
             cells.append(("mapped features\nnot required for linear", None))
         cells.append((f"Linear SVM ({e['svm']['hyper']})", predictor(e["svm"])))
         cells.append((f"Network {e['network']['hyper']}, seed 0", predictor(e["network"], 0)))
@@ -184,6 +208,7 @@ def report_figures(frozen, raw, log_hist, net_hist, out_dir):
 
 # ============================================================ main
 def main():
+    """Run the whole pipeline (see the module docstring) and print a summary."""
     import time
     t_start = time.perf_counter()
     config.RESULTS_DIR.mkdir(exist_ok=True)
@@ -197,8 +222,10 @@ def main():
     progress = Progress(total_runs())
     for name in config.DATASETS:
         data = load_dataset(name)
-        raw[name] = {"X_train": data["X_train"], "y_train": data["y_train"]}
+        raw[name] = {"X_train": data["X_train"], "y_train": data["y_train"]}   # for the figures
         checks[name] = {"raw_splits": check_raw(data)}
+        # frozen[name] collects, for every model family, the model selected on validation
+        # together with everything Experiment C needs to evaluate it later
         frozen[name] = []
 
         # ---- logistic regression: original inputs (Exp. A) and mapped features (Exp. B)
@@ -255,37 +282,55 @@ def main():
             "time_note": "libsvm fit, not comparable with the GD loops"})
     elapsed = progress.close()
 
-    # ---- every choice is now frozen: Experiment C reads the test split for the first time
-    with Status("Esperimento C: valutazione sul test dei modelli scelti"):
+    # ---- every choice is now frozen: Experiment C evaluates the models on the test split for the first time
+    with Status("Experiment C: evaluating the selected models on the test split"):
         test_detail, final_rows = evaluate_frozen(frozen)
 
     out = config.RESULTS_DIR
-    with Status("Salvataggio dei risultati in results/"):
+    with Status("Saving the results to results/"):
         save_results(out, checks, log_cands, log_hist, log_models, net_runs, net_configs, net_hist, net_models,
                      svm_cands, svm_models, snapshots, selection, test_detail, final_rows)
-    with Status(f"Figure del report (frontiere di decisione, curve su {config.CURVES_DATASET})"):
+    with Status(f"Report figures (decision regions, training curves on {config.CURVES_DATASET})"):
         report_figures(frozen, raw, log_hist, net_hist, out / "figures")
     dashboard = rebuild_dashboard()
     total = time.perf_counter() - t_start
     write_environment(out, total)
     print()
 
+    # ---- console summary (the same numbers are in the files written above)
     n_checks = sum(1 for v in checks.values() for k in v if k != "raw_splits")
-    print(f"  Controlli di implementazione superati ({n_checks} insiemi di feature, 3 dataset). "
-          f"Nessuna run fallita: {all(r['status'] == 'ok' for r in net_runs + log_cands)}.\n")
+    print(f"  Implementation checks passed ({n_checks} feature sets, 3 datasets). "
+          f"No failed run: {all(r['status'] == 'ok' for r in net_runs + log_cands)}.\n")
     for name in config.DATASETS:
         dataset_summary(name, log_cands, net_configs, svm_cands)
     overview(log_cands, net_configs, svm_cands, config.DATASETS)
     final_table(final_rows)
-    print(dim(f"\n  {total_runs()} addestramenti in {elapsed:.1f} s, esecuzione completa in {total:.1f} s · "
-              f"risultati in {out} · figure in {out / 'figures'}"))
+    print(dim(f"\n  {total_runs()} trainings in {elapsed:.1f} s, full run in {total:.1f} s · "
+              f"results in {out} · figures in {out / 'figures'}"))
     if dashboard is not None:
-        print(dim(f"  Dashboard aggiornata: {dashboard} (ricarica la pagina nel browser)"))
+        print(dim(f"  Dashboard updated: {dashboard} (reload the page in the browser)"))
     print()
 
 
 def save_results(out, checks, log_cands, log_hist, log_models, net_runs, net_configs, net_hist, net_models,
                  svm_cands, svm_models, snapshots, selection, test_detail, final_rows):
+    """Write every machine-readable result to `out` (results/):
+
+    checks.json               outcome of the implementation checks (Section 4)
+    logistic_candidates.csv   final metrics of every logistic model (one row per feature set and lambda)
+    logistic_history.csv      diagnostics every 10 updates of every logistic model
+    logistic_models.json      standardizer and final parameters of every logistic model
+    network_runs.csv          final metrics of every network run (one row per h, lambda, seed)
+    network_configs.csv       mean and std over the seeds of every (h, lambda), used for the selection
+    network_history.csv       diagnostics every 10 updates of every network run
+    network_models.json       standardizer and final parameters of every network run
+    svm_candidates.csv        final metrics of every SVM (one row per C)
+    svm_models.json           w, b and support-vector indices of every SVM
+    selection.json            the hyperparameters selected on validation
+    test_evaluation.csv       Experiment C, one row per selected trained model (each network seed)
+    final_table.csv / .md     Experiment C, the results table of the report
+    parameter_snapshots.json  parameters at every recorded step (only for the optional dashboard)
+    """
     (out / "checks.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     write_csv(out / "logistic_candidates.csv", log_cands)
     write_csv(out / "logistic_history.csv", log_hist)
@@ -311,6 +356,7 @@ def write_environment(out, total_runtime_s):
     from importlib.metadata import PackageNotFoundError, version
 
     def ver(name):
+        """Installed version of package `name`, or None if it is not installed."""
         try:
             return version(name)
         except PackageNotFoundError:
@@ -340,13 +386,14 @@ def rebuild_dashboard():
         return None
     import importlib.util
     try:
-        with Status("Aggiornamento della dashboard interattiva"):
+        with Status("Updating the interactive dashboard"):
+            # load dashboard/build_dashboard.py as a module (dashboard/ is not a package)
             spec = importlib.util.spec_from_file_location("build_dashboard", builder)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return module.main(verbose=False)
     except Exception as exc:  # the dashboard is optional: report and continue
-        print(f"  Dashboard non aggiornata ({type(exc).__name__}: {exc})")
+        print(f"  Dashboard not updated ({type(exc).__name__}: {exc})")
         return None
 
 

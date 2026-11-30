@@ -3,7 +3,7 @@
 Usage (after `python main.py`):  python dashboard/build_dashboard.py
 Then open dashboard/dashboard.html in a browser. The page is self-contained (no
 internet, no extra packages). It shows TRAINING points and training/validation
-metrics only: the test split is never read here.
+metrics only: the test split is never used here.
 This is an exploration aid, not part of the required deliverables.
 """
 import csv
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent))   # make the project's `src` package importable
 
 from src import config  # noqa: E402
 from src.data import FEATURE_MAPS, load_dataset  # noqa: E402
@@ -23,25 +23,39 @@ METRICS = ("train_objective", "train_ce", "train_error", "val_ce", "val_error")
 
 
 def sig(x, digits=5):
+    """x rounded to `digits` significant digits: keeps the page small without visible loss."""
     return float(f"{float(x):.{digits}g}")
 
 
 def read_csv(name):
+    """A CSV file of results/ as a list of dicts (every value is a string)."""
     with open(R / name, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
 def history(rows, **match):
+    """Training history of one run, selected from a history CSV by its identifying columns.
+
+    Returns (steps, {metric: values}), sorted by step.
+    """
     rows = [r for r in rows if all(_eq(r[k], v) for k, v in match.items())]
     rows.sort(key=lambda r: int(r["step"]))
     return [int(r["step"]) for r in rows], {m: [sig(r[m]) for r in rows] for m in METRICS}
 
 
 def _eq(text, value):
+    """Compare a CSV cell (a string) with a Python value: numerically for numbers, as text otherwise."""
     return math.isclose(float(text), float(value)) if isinstance(value, (int, float)) else text == value
 
 
 def main(verbose=True):
+    """Collect the results into one JSON object and embed it into template.html.
+
+    The object (DATA in the page) has, for every dataset, the training points, and for
+    every candidate configuration its final metrics, its selection flag and the keys of
+    its runs; every gradient-descent run has its metric history and its parameters at
+    every recorded step. Returns the path of the written page.
+    """
     snaps = json.loads((R / "parameter_snapshots.json").read_text(encoding="utf-8"))
     log_models = json.loads((R / "logistic_models.json").read_text(encoding="utf-8"))
     net_models = json.loads((R / "network_models.json").read_text(encoding="utf-8"))
@@ -62,6 +76,7 @@ def main(verbose=True):
                                   "lim": [float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])]}
         cfgs = {"logistic": [], "logistic_phi": [], "network": [], "svm": []}
 
+        # logistic regression: one configuration (and one run) per feature set and lambda
         feature_sets = ["original"] + ([f"phi_{name}"] if name in FEATURE_MAPS else [])
         for features in feature_sets:
             model_id = "logistic" if features == "original" else "logistic_phi"
@@ -78,6 +93,7 @@ def main(verbose=True):
                     "runs": [key], "train_error": sig(cand["train_error"]), "val_error": sig(cand["val_error"]),
                     "val_ce": sig(cand["val_ce"])})
 
+        # ReLU network: one configuration per (h, lambda), with one run per seed
         std = net_models[name]["standardizer"]
         for h in config.NETWORK_HIDDEN:
             for lam in config.NETWORK_LAMBDAS:
@@ -95,6 +111,7 @@ def main(verbose=True):
                     "val_error_std": sig(c["val_error_std_ddof1"]), "val_ce": sig(c["val_ce_mean"]),
                     "per_seed": [sig(v) for v in c["val_error_per_seed"].split()]})
 
+        # linear SVM: one configuration per C, no runs (only the final w, b and support vectors)
         std = svm_models[name]["standardizer"]
         for C in config.SVM_C:
             c = next(c for c in svm_cands if c["dataset"] == name and _eq(c["C"], C))
@@ -107,6 +124,7 @@ def main(verbose=True):
                 "n_sv": int(c["n_support_vectors"]), "w_norm": sig(c["w_norm"])})
         data["configs"][name] = cfgs
 
+    # the page is the template with the data pasted in place of its placeholder
     template = (HERE / "template.html").read_text(encoding="utf-8")
     out = HERE / "dashboard.html"
     out.write_text(template.replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":"))), encoding="utf-8")

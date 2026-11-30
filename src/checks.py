@@ -1,4 +1,17 @@
-"""Implementation checks (Section 4 of the assignment), run before any experiment."""
+"""Implementation checks (Section 4 of the assignment), run before any experiment.
+
+For each hand-written model: (a) the vectorized predictions and cross-entropy agree
+with a separate, deliberately slow per-example computation; (b) every gradient has
+the shape of its parameter; (c) the analytic gradient agrees with central finite
+differences of the full regularized objective. For the SVM: the fitted SVC agrees
+with w . u + b computed by hand. Each check raises AssertionError if it fails, so
+main.py stops before writing any result; otherwise it returns its measured gaps, which
+end up in results/checks.json.
+
+Finite-difference agreement is measured by the relative error
+|analytic - numeric| / (|analytic| + |numeric|), which is meaningful for both large
+and tiny gradient components (the 1e-12 floor avoids dividing by zero).
+"""
 import math
 
 import numpy as np
@@ -50,7 +63,8 @@ def check_logistic(U_train, y_train, rng, n_examples=5, eps=1e-6):
               "b": "scalar", "grad_b": "scalar" if np.ndim(grad_b) == 0 else list(np.shape(grad_b))}
     assert grad_w.shape == model.w.shape and np.ndim(grad_b) == 0
 
-    # (c) finite differences on the full regularized objective
+    # (c) finite differences on the full regularized objective:
+    #     dJ/dtheta ~ (J(theta + eps) - J(theta - eps)) / (2 eps), one parameter at a time
     numeric_w = np.zeros(d)
     for j in range(d):
         w0 = model.w.copy()
@@ -123,7 +137,7 @@ def check_network(U_train, y_train, hidden, rng, n_examples=5, n_fd=500, eps=1e-
     _, grads = model.gradients(Uf, yf)
     analytic, numeric = [], []
     for name in ("W1", "b1", "W2"):
-        arr = getattr(model, name)
+        arr = getattr(model, name)   # the model's own array: changing arr.flat[k] moves the model
         for k in range(arr.size):
             old = arr.flat[k]
             arr.flat[k] = old + eps; J_plus = model.objective(Uf, yf)
@@ -131,7 +145,7 @@ def check_network(U_train, y_train, hidden, rng, n_examples=5, n_fd=500, eps=1e-
             arr.flat[k] = old
             analytic.append(grads[name].flat[k])
             numeric.append((J_plus - J_minus) / (2 * eps))
-    old = model.b2
+    old = model.b2                # b2 is a Python float, so it is perturbed separately
     model.b2 = old + eps; J_plus = model.objective(Uf, yf)
     model.b2 = old - eps; J_minus = model.objective(Uf, yf)
     model.b2 = old

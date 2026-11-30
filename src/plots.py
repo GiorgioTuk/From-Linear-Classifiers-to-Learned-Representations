@@ -3,6 +3,8 @@ import os
 import tempfile
 from pathlib import Path
 
+# matplotlib needs a writable cache folder: use a temporary one if none is configured.
+# "Agg" draws to files only, so the figures are made without opening any window.
 os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "ml-homework-matplotlib"))
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
@@ -12,10 +14,11 @@ import numpy as np  # noqa: E402
 from .config import BAYES_ERROR, N_STEPS  # noqa: E402
 
 CLASS_COLORS = ("#2a78d6", "#eb6834")           # class 0 blue, class 1 orange (all figures)
-REGION_COLORS = ("#dce9f8", "#fbe3d8")
-INK, INK2, GRID = "#0b0b0b", "#52514e", "#e3e2de"
-SEED_COLORS = ("#2a78d6", "#1baf7a", "#eb6834")
+REGION_COLORS = ("#dce9f8", "#fbe3d8")          # pale versions for the predicted regions
+INK, INK2, GRID = "#0b0b0b", "#52514e", "#e3e2de"   # text and lines, secondary text, grid
+SEED_COLORS = ("#2a78d6", "#1baf7a", "#eb6834")  # network seeds 0, 1, 2 in the training curves
 
+# Small fonts for figures that are printed at about page width; TrueType fonts in the PDFs.
 plt.rcParams.update({
     "font.size": 8.5, "axes.titlesize": 8.5, "axes.labelsize": 8.5, "axes.edgecolor": INK2,
     "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
@@ -24,6 +27,8 @@ plt.rcParams.update({
 
 
 def _save(fig, out_dir, name):
+    """Save `fig` as name.pdf (for the report) and name.png, then free its memory.
+    The PDF creation date is left out, so a re-run does not change the file only because of the date."""
     out_dir.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(out_dir / f"{name}.{ext}", dpi=200, bbox_inches="tight", metadata=None if ext == "png" else {"CreationDate": None})
@@ -31,6 +36,7 @@ def _save(fig, out_dir, name):
 
 
 def _limits(X, margin=0.3):
+    """Axis limits (lower corner, upper corner) enclosing the points X with a small margin."""
     lo, hi = X.min(axis=0) - margin, X.max(axis=0) + margin
     return lo, hi
 
@@ -57,9 +63,9 @@ def decision_regions(panels, out_dir, resolution=400):
                     ax.text(0.5, 0.5, cells[c][0], ha="center", va="center", color=INK2, transform=ax.transAxes)
                 continue
             title, predict = cells[c]
-            Z = predict(G).reshape(gx.shape)
+            Z = predict(G).reshape(gx.shape)                # predicted label at every grid point
             ax.contourf(gx, gy, Z, levels=[-0.5, 0.5, 1.5], colors=REGION_COLORS)
-            if 0 < Z.mean() < 1:
+            if 0 < Z.mean() < 1:                            # both classes present: draw the boundary
                 ax.contour(gx, gy, Z, levels=[0.5], colors=INK, linewidths=1.0)
             for cls in (0, 1):
                 m = y == cls
@@ -97,6 +103,7 @@ def training_curves(dataset, logistic, network_runs, out_dir):
             ax.axhline(np.log(2), color=INK2, ls=":", lw=0.8, label="ln 2")
         ax.set(title=title, xlabel="updates", xlim=(0, N_STEPS))
         ax.grid(color=GRID, lw=0.6)
+    # one shared legend: the curves and the Bayes line from an error panel, plus the ln 2 line
     handles, labels = axs[2].get_legend_handles_labels()
     extra_h, extra_l = axs[0].get_legend_handles_labels()
     handles.append(extra_h[-1]); labels.append(extra_l[-1])

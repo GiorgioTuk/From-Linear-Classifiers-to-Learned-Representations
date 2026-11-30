@@ -33,6 +33,7 @@ def evaluate_svm(model, U, y):
 
 
 def _mean_std(values):
+    """Mean and sample standard deviation (ddof=1); the std is None for a single value."""
     values = np.asarray(values, dtype=float)
     return float(values.mean()), (float(values.std(ddof=1)) if values.size > 1 else None)
 
@@ -70,10 +71,12 @@ def evaluate_frozen(frozen):
 def markdown_table(table):
     """The Section 6 results table as Markdown (values are classification ERRORS, in %)."""
     def err(row, s):
+        """Error on split `s` in %, with ± std when the row averages several seeds."""
         v, sd = row[f"{s}_error"], row[f"{s}_error_std"]
         return f"{100 * v:.2f}" + (f" ± {100 * sd:.2f}" if sd is not None else "")
 
     def ce(row):
+        """Test cross-entropy (empty for the SVM), with ± std for the network."""
         if row["test_ce"] is None:
             return ""
         return f"{row['test_ce']:.4f}" + (f" ± {row['test_ce_std']:.4f}" if row["test_ce_std"] is not None else "")

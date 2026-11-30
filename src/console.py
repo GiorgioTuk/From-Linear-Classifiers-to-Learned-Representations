@@ -1,10 +1,11 @@
 """Readable console output: a progress bar while training and a per-dataset summary.
 
-Only presentation: nothing here changes a result. Colours and animations are used only
-when the output is a terminal that understands ANSI escape codes (Linux, macOS, Windows
-Terminal, VS Code; on the old Windows console they are switched on if possible). In any
-other case, e.g. output redirected to a file, plain text is printed instead.
-The short notes next to each model are reading aids, not results for the report.
+This module is presentation only: nothing here changes a result. Colours and
+animations are used only when the output is a terminal that understands ANSI escape
+codes (Linux, macOS, Windows Terminal, VS Code; on the old Windows console they are
+switched on if possible). In any other case, e.g. when the output is redirected to a
+file, plain text is printed instead.
+The short notes printed under each model are reading aids, not results for the report.
 """
 import math
 import os
@@ -13,7 +14,7 @@ import time
 
 from .config import BAYES_ERROR, SPLIT_SIZES
 
-LN2 = math.log(2.0)
+LN2 = math.log(2.0)   # cross-entropy of the constant prediction p = 1/2
 
 # Never crash on a character the output encoding cannot represent (e.g. a Windows code
 # page when the output is redirected): print a replacement character instead.
@@ -39,10 +40,11 @@ def _ansi_terminal():
         return False
 
 
-_TTY = _ansi_terminal()
+_TTY = _ansi_terminal()   # decided once, at import time
 
 
 def _style(code):
+    """Return a function that wraps text in the ANSI style `code` (or leaves it plain)."""
     return lambda text: f"\033[{code}m{text}\033[0m" if _TTY else str(text)
 
 
@@ -64,12 +66,17 @@ def _redraw(text):
 
 
 def pct(x):
+    """A fraction in [0, 1] as a percentage with one decimal, e.g. 0.1083 -> ' 10.8%'."""
     return f"{100 * x:5.1f}%"
 
 
 # ------------------------------------------------------------------------ progress
 class Progress:
-    """One bar for the whole pipeline, redrawn in place: [#####-----] 34/60  label."""
+    """One bar for the whole pipeline, redrawn in place:  [#####-----] 34/60  label.
+
+    Usage: `start(label)` before a training run, `finish()` after it, `close()` at the
+    end (returns the elapsed time in seconds). Nothing is drawn when not on a terminal.
+    """
 
     def __init__(self, total, width=28):
         self.total, self.width, self.done = total, width, 0
@@ -81,17 +88,20 @@ class Progress:
         filled = int(self.width * self.done / self.total)
         bar = "█" * filled + "░" * (self.width - filled)
         elapsed = time.perf_counter() - self.start_time
-        head = f"  {bar} {self.done:3d}/{self.total}  {elapsed:5.1f}s  "
+        head = f"  {bar} {self.done:3d}/{self.total}  {elapsed:5.1f}s  "   # visible width without colours
         _redraw(f"  {cyan(bar)} {self.done:3d}/{self.total}  {elapsed:5.1f}s  {_fit(label, len(head))}")
 
     def start(self, label):
+        """Show `label` as the run currently in progress."""
         self._draw(label)
 
     def finish(self):
+        """Count one more completed run (the bar is redrawn at the next start or close)."""
         self.done += 1
 
     def close(self):
-        self._draw("fatto")
+        """Draw the full bar, move to a new line and return the elapsed time in seconds."""
+        self._draw("done")
         if _TTY:
             sys.stdout.write("\n\n")
         return time.perf_counter() - self.start_time
@@ -100,7 +110,8 @@ class Progress:
 # ------------------------------------------------------------------------ status
 class Status:
     """`with Status("label"):` shows an animated spinner and the elapsed time while a
-    slow step runs, then leaves a "✓ label (x.x s)" line. Plain text when not a terminal."""
+    slow step runs, then leaves a "✓ label (x.x s)" line ("✗" if the step raised).
+    Plain text when not a terminal."""
 
     FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
@@ -108,6 +119,7 @@ class Status:
         self.label = label
 
     def _spin(self):
+        """Background thread: redraw the spinner every 0.1 s until __exit__ sets the event."""
         import itertools
         for frame in itertools.cycle(self.FRAMES):
             if self._stop.wait(0.1):
@@ -139,56 +151,63 @@ class Status:
             sys.stdout.write(line)
         sys.stdout.write("\n")
         sys.stdout.flush()
-        return False
+        return False   # never swallow an exception raised inside the block
 
 
 # ------------------------------------------------------------------------ summary
 def _near_floor(name, error):
-    """True when an error is within ~2 standard errors of the Bayes error on validation."""
+    """True when a validation error is within ~2 standard errors of the Bayes error,
+    i.e. indistinguishable from the best achievable error with 2000 validation points."""
     b = BAYES_ERROR[name]
     return error <= b + 2 * math.sqrt(max(b * (1 - b), 0.0) / SPLIT_SIZES["val"]) + 1e-12
 
 
 def _tie_note(rows, chosen, count_key, rule):
+    """If other candidates have the same number of validation mistakes as the chosen one,
+    say how many and which tie-breaking rule decided; otherwise return an empty string."""
     others = [r for r in rows if r is not chosen and r.get(count_key) == chosen.get(count_key)]
-    return dim(f"pareggio con {len(others)} → {rule}") if others else ""
+    return dim(f"tied with {len(others)} → {rule}") if others else ""
 
 
 def _row(selected, label, columns, note=""):
-    """One aligned table row; the selected one is starred and green."""
+    """Print one aligned table row; the selected one is starred and green."""
     text = f" {'★' if selected else ' '} {label:<40}" + "".join(columns)
     print((green(text) if selected else text) + (f"  {note}" if note else ""))
 
 
 def _header(title, columns):
+    """Print the bold title of a block followed by its column headers."""
     print("\n   " + bold(f"{title:<40}") + "".join(columns))
 
 
 def dataset_summary(name, log_cands, net_configs, svm_cands):
+    """Validation results of every candidate on one dataset, family by family, with the
+    selected candidate starred and a one-line reading aid under each block."""
     floor = BAYES_ERROR[name]
     print(bold(f"━━ {name.upper()} " + "━" * (72 - len(name))))
-    print(dim(f"   minimo possibile (errore di Bayes) {pct(floor).strip()}   ·   "
-              f"una CE di {LN2:.3f} = ln 2 vuol dire 'probabilità 1/2 per tutti'"))
+    print(dim(f"   best achievable error (Bayes error) {pct(floor).strip()}   ·   "
+              f"a CE of {LN2:.3f} = ln 2 means 'probability 1/2 for every point'"))
 
-    # logistic, one block per feature set
+    # logistic regression, one block per feature set (original inputs, then the feature map)
     for features in dict.fromkeys(c["features"] for c in log_cands if c["dataset"] == name):
         rows = [c for c in log_cands if c["dataset"] == name and c["features"] == features]
-        title = "LOGISTICA" if features == "original" else f"LOGISTICA + feature {features}"
+        title = "LOGISTIC REGRESSION" if features == "original" else f"LOGISTIC REGRESSION + {features}"
         _header(title, [f"{'train err':>10}", f"{'val err':>9}", f"{'val CE':>8}"])
         chosen = next(r for r in rows if r["selected"])
         for r in rows:
             _row(r["selected"], f"λ={r['lam']:g}",
                  [f"{pct(r['train_error']):>10}", f"{pct(r['val_error']):>9}", f"{r['val_ce']:8.3f}"],
-                 _tie_note(rows, chosen, "val_errors_count", "vince il λ più grande") if r["selected"] else "")
+                 _tie_note(rows, chosen, "val_errors_count", "the larger λ wins") if r["selected"] else "")
         if abs(chosen["val_ce"] - LN2) < 5e-3:
-            print(yellow("     → CE ≈ ln 2: la regola non impara niente (limite della classe affine)"))
+            print(yellow("     → CE ≈ ln 2: the rule learns nothing (limit of the affine class)"))
         elif _near_floor(name, chosen["val_error"]):
-            print(green("     → al minimo possibile" + (": l'errore che resta è il rumore delle etichette"
-                                                       if BAYES_ERROR[name] > 0 else " (dati separabili, nessun rumore)")))
+            print(green("     → at the best achievable error" + (": what remains is the label noise"
+                                                                 if BAYES_ERROR[name] > 0 else
+                                                                 " (separable data, no noise)")))
 
-    # network
+    # ReLU network: one row per (h, lambda), averaged over the three seeds
     rows = [c for c in net_configs if c["dataset"] == name]
-    _header("RETE ReLU (media ± dev. std sui 3 seed)",
+    _header("ReLU NETWORK (mean ± std, 3 seeds)",
             [f"{'train err':>10}", f"{'val err':>13}", f"{'val CE':>8}", "   val err per seed"])
     chosen = next(r for r in rows if r["selected"])
     for r in rows:
@@ -197,73 +216,78 @@ def dataset_summary(name, log_cands, net_configs, svm_cands):
              [f"{pct(r['train_error_mean']):>10}",
               f"{pct(r['val_error_mean']) + '±' + format(100 * r['val_error_std_ddof1'], '.1f'):>13}",
               f"{r['val_ce_mean']:8.3f}", f"   {per_seed}"],
-             _tie_note(rows, chosen, "val_errors_count_total", "vince h più piccolo, poi λ più grande")
+             _tie_note(rows, chosen, "val_errors_count_total", "the smaller h wins, then the larger λ")
              if r["selected"] else "")
-    for r in rows:
+    for r in rows:   # a large spread between seeds points to optimization, not to the model class
         seeds = [float(v) for v in r["val_error_per_seed"].split()]
         if max(seeds) - min(seeds) > 0.05:
-            print(yellow(f"     → h={r['h']}, λ={r['lam']:g}: i seed danno risultati molto diversi "
-                         f"({pct(min(seeds)).strip()}–{pct(max(seeds)).strip()}): conta l'ottimizzazione"))
+            print(yellow(f"     → h={r['h']}, λ={r['lam']:g}: the seeds give very different results "
+                         f"({pct(min(seeds)).strip()}–{pct(max(seeds)).strip()}): optimization matters"))
     if _near_floor(name, chosen["val_error_mean"]):
-        print(green("     → la rete scelta è al minimo possibile"))
+        print(green("     → the selected network is at the best achievable error"))
 
-    # svm
+    # linear SVM: one row per C
     rows = [c for c in svm_cands if c["dataset"] == name]
-    _header("SVM LINEARE (sklearn SVC)", [f"{'train err':>10}", f"{'val err':>9}", f"{'|w|':>8}", f"{'#SV':>7}"])
+    _header("LINEAR SVM (sklearn SVC)", [f"{'train err':>10}", f"{'val err':>9}", f"{'|w|':>8}", f"{'#SV':>7}"])
     chosen = next(r for r in rows if r["selected"])
     for r in rows:
         _row(r["selected"], f"C={r['C']:g}",
              [f"{pct(r['train_error']):>10}", f"{pct(r['val_error']):>9}", f"{r['w_norm']:8.3f}",
               f"{r['n_support_vectors']:7d}"],
-             _tie_note(rows, chosen, "val_errors_count", "vince il C più piccolo") if r["selected"] else "")
+             _tie_note(rows, chosen, "val_errors_count", "the smaller C wins") if r["selected"] else "")
     if chosen["constant_on_train"]:
-        print(yellow("     → w ≈ 0: classificatore costante, nessuna frontiera da disegnare"))
+        print(yellow("     → w ≈ 0: constant classifier, no boundary to draw"))
     elif chosen["val_error"] > 0.4:
-        print(yellow("     → una retta non basta: stesso fallimento della logistica (limite della classe)"))
+        print(yellow("     → a straight line is not enough: same failure as logistic regression (limit of the class)"))
     print()
 
 
 def overview(log_cands, net_configs, svm_cands, datasets):
     """One table with the selected model of every family, on validation only."""
     def sel(rows, name, **match):
+        """The selected row of `name` whose fields equal `match`, or None."""
         for r in rows:
             if r["dataset"] == name and r["selected"] and all(r[k] == v for k, v in match.items()):
                 return r
         return None
 
-    print(bold("━━ RIEPILOGO: modelli scelti, errore di VALIDATION " + "━" * 25))
-    print(f"   {'':26}" + "".join(f"{n:>10}" for n in datasets))
-    lines = [("minimo possibile (Bayes)", [pct(BAYES_ERROR[n]) for n in datasets])]
-    lines.append(("logistica", [pct(sel(log_cands, n, features="original")["val_error"]) for n in datasets]))
-    lines.append(("logistica + feature φ", [pct(r["val_error"]) if (r := sel(log_cands, n, features=f"phi_{n}"))
-                                            else "—" for n in datasets]))
-    lines.append(("rete (media 3 seed)", [pct(sel(net_configs, n)["val_error_mean"]) for n in datasets]))
-    lines.append(("SVM lineare", [pct(sel(svm_cands, n)["val_error"]) for n in datasets]))
+    print(bold("━━ SUMMARY: selected models, VALIDATION error " + "━" * 30))
+    print(f"   {'':30}" + "".join(f"{n:>10}" for n in datasets))
+    lines = [("best achievable (Bayes)", [pct(BAYES_ERROR[n]) for n in datasets])]
+    lines.append(("logistic regression", [pct(sel(log_cands, n, features="original")["val_error"]) for n in datasets]))
+    lines.append(("logistic regression + φ", [pct(r["val_error"]) if (r := sel(log_cands, n, features=f"phi_{n}"))
+                                              else "—" for n in datasets]))   # no feature map for linear
+    lines.append(("network (mean of 3 seeds)", [pct(sel(net_configs, n)["val_error_mean"]) for n in datasets]))
+    lines.append(("linear SVM", [pct(sel(svm_cands, n)["val_error"]) for n in datasets]))
     for label, values in lines:
-        text = f"   {label:26}" + "".join(f"{v:>10}" for v in values)
-        print(dim(text) if label.startswith("minimo") else text)
-    print(dim("   Queste scelte sono congelate qui, prima di calcolare qualsiasi numero sul test."))
+        text = f"   {label:30}" + "".join(f"{v:>10}" for v in values)
+        print(dim(text) if label.startswith("best") else text)
+    # The summary is printed at the end of the run, but the selection happened earlier:
+    # main.py freezes these choices before any model is evaluated on the test split.
+    print(dim("   These choices were frozen before any model was evaluated on the test split; "
+              "Experiment C below only evaluates them."))
 
 
 def final_table(rows):
     """Experiment C: the selected models on train / validation / TEST (errors, not accuracies)."""
     def err(r, s):
+        """Error on split `s` in %, followed by ±std when the row averages several seeds."""
         v, sd = r[f"{s}_error"], r[f"{s}_error_std"]
         return pct(v).strip() + (f"±{100 * sd:.1f}" if sd is not None else "")
 
     print()
-    print(bold("━━ ESPERIMENTO C: modelli scelti, valutati una sola volta sul TEST " + "━" * 9))
-    print(dim("   Valori = errori di classificazione. Rete: media ± dev. std (ddof=1) sui seed 0, 1, 2. "
-              "Tempo: training con diagnostica (SVM: fit di libsvm, non confrontabile)."))
-    print(f"\n   {'dataset':8} {'modello':34} {'scelta':16} {'train':>11} {'val':>11} {'test':>11} "
-          f"{'test CE':>9} {'tempo s':>8}")
+    print(bold("━━ EXPERIMENT C: selected models, evaluated once on the TEST split " + "━" * 9))
+    print(dim("   Values = classification errors. Network: mean ± std (ddof=1) over seeds 0, 1, 2. "
+              "Time: training with diagnostics (SVM: libsvm fit, not comparable)."))
+    print(f"\n   {'dataset':8} {'model':34} {'selected':16} {'train':>11} {'val':>11} {'test':>11} "
+          f"{'test CE':>9} {'time s':>8}")
     last = None
     for r in rows:
-        if last is not None and r["dataset"] != last:
+        if last is not None and r["dataset"] != last:   # blank line between datasets
             print()
         last = r["dataset"]
         ce = "—" if r["test_ce"] is None else f"{r['test_ce']:.3f}"
         test = bold(f"{err(r, 'test'):>11}")
         print(f"   {r['dataset']:8} {r['model']:34} {r['hyperparameters']:16} {err(r, 'train'):>11} "
               f"{err(r, 'val'):>11} {test} {ce:>9} {r['train_time_s']:8.2f}")
-    print(dim(f"\n   Tabella anche in results/final_table.md e results/final_table.csv"))
+    print(dim("\n   The same table is in results/final_table.md and results/final_table.csv"))

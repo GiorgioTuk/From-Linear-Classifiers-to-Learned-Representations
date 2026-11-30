@@ -32,6 +32,8 @@ def train(model, U_train, y_train, U_val, y_val, n_steps=N_STEPS, log_every=LOG_
     """
     history, status, steps_done, diag_time = [], "ok", 0, 0.0
     start = time.perf_counter()
+    # iteration t first records the diagnostics of the CURRENT parameters (after t updates),
+    # then makes update t + 1; the last iteration only records, so exactly n_steps updates are made
     for t in range(n_steps + 1):
         if t % log_every == 0 or t == n_steps:
             t0 = time.perf_counter()

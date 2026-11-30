@@ -12,6 +12,12 @@ from .metrics import bce_from_logits, predict_from_proba, sigmoid
 
 
 class LogisticRegression:
+    """Binary logistic regression on (already standardized) features U of shape (n, d).
+
+    lam: penalty strength on ||w||^2;  lr: gradient-descent step size.
+    The parameters are w (d,) and the scalar bias b, both initialized at zero.
+    """
+
     def __init__(self, n_features, lam, lr):
         self.lam = float(lam)
         self.lr = float(lr)
@@ -20,12 +26,15 @@ class LogisticRegression:
 
     # ----------------------------------------------------------------- prediction
     def logits(self, U):
+        """Scores z_i = w . u_i + b, shape (n,)."""
         return U @ self.w + self.b
 
     def predict_proba(self, U):
+        """Estimated P(y = 1 | u_i) = sigmoid(z_i), shape (n,)."""
         return sigmoid(self.logits(U))
 
     def predict(self, U):
+        """Predicted labels in {0, 1}: 1 where the probability is at least 1/2."""
         return predict_from_proba(self.predict_proba(U))
 
     # ------------------------------------------------------------ loss / objective
@@ -34,6 +43,7 @@ class LogisticRegression:
         return bce_from_logits(self.logits(U), y)
 
     def penalty(self):
+        """lam * ||w||^2 (the bias is not penalized)."""
         return self.lam * float(self.w @ self.w)
 
     def objective(self, U, y):
@@ -45,9 +55,9 @@ class LogisticRegression:
         """Return (J, dJ/dw, dJ/db) at the current parameters, from one pass over U."""
         z = self.logits(U)
         r = (sigmoid(z) - y) / len(y)             # dJ/dz_i for the mean BCE
-        grad_w = U.T @ r + 2.0 * self.lam * self.w
+        grad_w = U.T @ r + 2.0 * self.lam * self.w   # data term + derivative of lam * ||w||^2
         grad_b = float(r.sum())
-        J = bce_from_logits(z, y) + self.penalty()
+        J = bce_from_logits(z, y) + self.penalty()   # reuses z: no second forward pass
         return J, grad_w, grad_b
 
     def step(self, U, y):
@@ -62,4 +72,5 @@ class LogisticRegression:
 
     # ------------------------------------------------------------------- export
     def parameters(self):
+        """Current parameters as plain Python values (for the JSON results files)."""
         return {"w": self.w.tolist(), "b": self.b}

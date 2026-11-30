@@ -17,6 +17,12 @@ from .metrics import bce_from_logits, predict_from_proba, sigmoid
 
 
 class NeuralNetwork:
+    """Binary classifier u -> sigmoid(W2 ReLU(W1 u + b1) + b2) on standardized features.
+
+    hidden: number h of hidden ReLU units;  lam: penalty strength on the weights;
+    lr: gradient-descent step size;  seed: seed of this run's initialization.
+    """
+
     def __init__(self, n_features, hidden, lam, lr, seed):
         """Fresh initialization for every (h, lam, seed), as the assignment requires:
         a new generator from the seed, W1 drawn first with VARIANCE 2/d, then W2 with
@@ -32,18 +38,22 @@ class NeuralNetwork:
 
     # ----------------------------------------------------------------- prediction
     def forward(self, U):
+        """Forward pass; returns the intermediate values that backpropagation needs."""
         Z1 = U @ self.W1.T + self.b1          # (n, h) pre-activations
         A = np.maximum(Z1, 0.0)               # (n, h) ReLU
         z2 = A @ self.W2[0] + self.b2         # (n,)  output logits
         return Z1, A, z2
 
     def logits(self, U):
+        """Output scores z2_i, shape (n,)."""
         return self.forward(U)[2]
 
     def predict_proba(self, U):
+        """Estimated P(y = 1 | u_i) = sigmoid(z2_i), shape (n,)."""
         return sigmoid(self.logits(U))
 
     def predict(self, U):
+        """Predicted labels in {0, 1}: 1 where the probability is at least 1/2."""
         return predict_from_proba(self.predict_proba(U))
 
     # ------------------------------------------------------------ loss / objective
@@ -52,6 +62,7 @@ class NeuralNetwork:
         return bce_from_logits(self.logits(U), y)
 
     def penalty(self):
+        """lam * (||W1||^2 + ||W2||^2), squared Frobenius norms (the biases are not penalized)."""
         return self.lam * (float(np.sum(self.W1 ** 2)) + float(np.sum(self.W2 ** 2)))
 
     def objective(self, U, y):
@@ -63,9 +74,11 @@ class NeuralNetwork:
         """Return (J, grads) at the current parameters; grads has keys W1, b1, W2, b2
         with the same shapes as the parameters (b2 is a scalar)."""
         Z1, A, z2 = self.forward(U)
+        # output layer: same residual as logistic regression, with A in place of the inputs
         r = (sigmoid(z2) - y) / len(y)                       # dJ/dz2_i
         grad_W2 = (r @ A)[None, :] + 2.0 * self.lam * self.W2
         grad_b2 = float(r.sum())
+        # hidden layer: send r back through W2, then through the ReLU (zero where inactive)
         D1 = np.outer(r, self.W2[0]) * (Z1 > 0)              # dJ/dZ1, with ReLU'(0) = 0
         grad_W1 = D1.T @ U + 2.0 * self.lam * self.W1
         grad_b1 = D1.sum(axis=0)
@@ -91,4 +104,5 @@ class NeuralNetwork:
         return int(np.sum(~(self.forward(U)[0] > 0).any(axis=0)))
 
     def parameters(self):
+        """Current parameters as plain Python values (for the JSON results files)."""
         return {"W1": self.W1.tolist(), "b1": self.b1.tolist(), "W2": self.W2.tolist(), "b2": self.b2}
