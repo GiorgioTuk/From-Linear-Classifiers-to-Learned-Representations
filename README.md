@@ -192,6 +192,7 @@ results/                 everything the run writes
 requirements.txt         packages needed (minimum versions)
 requirements-lock.txt    exact versions used for the submitted results
 report/report.pdf        the report
+LICENSE                  MIT license (code and report; not the datasets)
 ```
 
 ## Checking a run on another machine
@@ -219,3 +220,9 @@ SVM candidates. It uses training and validation data only. Its charts are drawn 
 itself in the browser; the figures of the report are made with matplotlib (`src/plots.py`).
 If `dashboard/dashboard.html` is already there, open it directly; otherwise `python main.py`
 builds it. Without the `dashboard/` folder, this step is skipped.
+
+## License
+
+The code and the report are released under the MIT License (see [`LICENSE`](LICENSE)). The
+datasets in `data/` were supplied by the instructor for the course and are not covered by
+this license.
