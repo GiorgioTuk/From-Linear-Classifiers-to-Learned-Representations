@@ -72,7 +72,7 @@ Everything else comes from the Python standard library.
 
 | Item | Value |
 |---|---|
-| Machine | AMD Ryzen 5 9600X (6 cores, 12 threads), 29 GiB of RAM, x86_64 |
+| Machine | AMD Ryzen 5 9600X (6 cores, 12 threads), 32 GB of RAM, x86_64 |
 | Operating system | Ubuntu 26.04.1 LTS, Linux kernel 7.0.0-44-generic |
 | Python | CPython 3.14.4 |
 | Packages | numpy 2.5.5, matplotlib 3.11.2, scikit-learn 1.9.1, scipy 1.18.1 (full list in `requirements-lock.txt`) |
