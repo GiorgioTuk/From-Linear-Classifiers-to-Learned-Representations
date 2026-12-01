@@ -212,6 +212,10 @@ matches. The figures are not compared automatically.
 
 The `dashboard/` folder contains an exploration aid that is not part of the graded
 deliverables. When the folder is present, `python main.py` also writes
-`dashboard/dashboard.html`, a self-contained page to open in a browser: it replays, step by
-step, the decision boundary of every gradient-descent run together with its training and
-validation curves, and compares the SVM candidates. It uses training and validation data only. Without the folder, this step is skipped.
+`dashboard/dashboard.html`, a self-contained page to open in a browser (no internet
+connection needed): it replays, step by step, the decision boundary of every
+gradient-descent run together with its training and validation curves, and compares the
+SVM candidates. It uses training and validation data only. Its charts are drawn by the page
+itself in the browser; the figures of the report are made with matplotlib (`src/plots.py`).
+If `dashboard/dashboard.html` is already there, open it directly; otherwise `python main.py`
+builds it. Without the `dashboard/` folder, this step is skipped.
