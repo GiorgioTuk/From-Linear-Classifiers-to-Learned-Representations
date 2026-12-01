@@ -14,7 +14,7 @@ import time
 
 from .config import BAYES_ERROR, SPLIT_SIZES
 
-LN2 = math.log(2.0)   # cross-entropy of the constant prediction p = 1/2
+LOG2 = math.log(2.0)   # cross-entropy of the constant prediction p = 1/2
 
 # Never crash on a character the output encoding cannot represent (e.g. a Windows code
 # page when the output is redirected): print a replacement character instead.
@@ -186,7 +186,7 @@ def dataset_summary(name, log_cands, net_configs, svm_cands):
     floor = BAYES_ERROR[name]
     print(bold(f"━━ {name.upper()} " + "━" * (72 - len(name))))
     print(dim(f"   best achievable error (Bayes error) {pct(floor).strip()}   ·   "
-              f"a CE of {LN2:.3f} = ln 2 means 'probability 1/2 for every point'"))
+              f"a CE of {LOG2:.3f} = log 2 means 'probability 1/2 for every point'"))
 
     # logistic regression, one block per feature set (original inputs, then the feature map)
     for features in dict.fromkeys(c["features"] for c in log_cands if c["dataset"] == name):
@@ -198,8 +198,8 @@ def dataset_summary(name, log_cands, net_configs, svm_cands):
             _row(r["selected"], f"λ={r['lam']:g}",
                  [f"{pct(r['train_error']):>10}", f"{pct(r['val_error']):>9}", f"{r['val_ce']:8.3f}"],
                  _tie_note(rows, chosen, "val_errors_count", "the larger λ wins") if r["selected"] else "")
-        if abs(chosen["val_ce"] - LN2) < 5e-3:
-            print(yellow("     → CE ≈ ln 2: the rule learns nothing (limit of the affine class)"))
+        if abs(chosen["val_ce"] - LOG2) < 5e-3:
+            print(yellow("     → CE ≈ log 2: the rule learns nothing (limit of the affine class)"))
         elif _near_floor(name, chosen["val_error"]):
             print(green("     → at the best achievable error" + (": what remains is the label noise"
                                                                  if BAYES_ERROR[name] > 0 else
@@ -255,7 +255,7 @@ def overview(log_cands, net_configs, svm_cands, datasets):
     print(f"   {'':30}" + "".join(f"{n:>10}" for n in datasets))
     lines = [("best achievable (Bayes)", [pct(BAYES_ERROR[n]) for n in datasets])]
     lines.append(("logistic regression", [pct(sel(log_cands, n, features="original")["val_error"]) for n in datasets]))
-    lines.append(("logistic regression + φ", [pct(r["val_error"]) if (r := sel(log_cands, n, features=f"phi_{n}"))
+    lines.append(("logistic regression + ϕ", [pct(r["val_error"]) if (r := sel(log_cands, n, features=f"phi_{n}"))
                                               else "—" for n in datasets]))   # no feature map for linear
     lines.append(("network (mean of 3 seeds)", [pct(sel(net_configs, n)["val_error_mean"]) for n in datasets]))
     lines.append(("linear SVM", [pct(sel(svm_cands, n)["val_error"]) for n in datasets]))

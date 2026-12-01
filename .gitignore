@@ -13,6 +13,10 @@ results/parameter_snapshots.json
 # Copies made by tools/compare_results.py while testing on other machines
 results_reference/
 
+# Report: only the compiled PDF is published; its Typst sources stay local
+report/*
+!report/report.pdf
+
 # Editor and OS files
 .vscode/
 .idea/

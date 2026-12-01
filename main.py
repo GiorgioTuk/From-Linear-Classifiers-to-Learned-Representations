@@ -25,7 +25,7 @@ from src.data import FEATURE_MAPS, check_raw, load_dataset, prepare
 from src.evaluation import evaluate_frozen, markdown_table
 from src.logistic_regression import LogisticRegression
 from src.neural_network import NeuralNetwork
-from src.plots import decision_regions, training_curves
+from src.plots import decision_regions, seed_regions, training_curves
 from src.svm_model import describe_svm, fit_svm, select_svm
 from src.training import select_logistic, select_network, train
 
@@ -175,19 +175,21 @@ def predictor(entry, index=0):
     return lambda X: model.predict(scaler.transform(fmap(X) if fmap is not None else X))
 
 
-def report_figures(frozen, raw, log_hist, net_hist, out_dir):
-    """Draw the two report figures from the frozen selected models.
+def report_figures(frozen, raw, log_hist, net_hist, seed_panels, out_dir):
+    """Draw the three report figures.
 
-    decision_regions: one row per dataset, one panel per model family (the network
-    panel shows seed 0). training_curves: logistic regression and the three network
-    seeds on config.CURVES_DATASET, from the histories recorded during training.
+    decision_regions: the frozen selected models, one row per dataset, one panel per model
+    family (the network panel shows seed 0). training_curves: logistic regression and the
+    three network seeds on config.CURVES_DATASET, from the histories recorded during training.
+    seed_regions: every seed of config.SEED_FIGURE_CONFIG on config.SEED_FIGURE_DATASETS,
+    with its validation error (seed_panels, collected during training).
     """
     rows = []
     for name in config.DATASETS:
         e = {x["family"]: x for x in frozen[name]}
         cells = [(f"Logistic ({e['logistic']['hyper']})", predictor(e["logistic"]))]
         if "logistic_phi" in e:
-            cells.append((f"Logistic + $\\varphi$ ({e['logistic_phi']['hyper']})", predictor(e["logistic_phi"])))
+            cells.append((f"Logistic + $\\phi$ ({e['logistic_phi']['hyper']})", predictor(e["logistic_phi"])))
         else:   # the assignment defines no feature map for the linear dataset
             cells.append(("mapped features\nnot required for linear", None))
         cells.append((f"Linear SVM ({e['svm']['hyper']})", predictor(e["svm"])))
@@ -205,6 +207,10 @@ def report_figures(frozen, raw, log_hist, net_hist, out_dir):
                     and h["seed"] == s]) for s in config.NETWORK_SEEDS]
     training_curves(name, (f"logistic, λ={lam:g}", log_curve), net_curves, out_dir)
 
+    h_fig, lam_fig = config.SEED_FIGURE_CONFIG
+    seed_regions([(n, raw[n]["X_train"], raw[n]["y_train"], seed_panels[n]) for n in config.SEED_FIGURE_DATASETS],
+                 out_dir, f"network_h{h_fig}_seeds")
+
 
 # ============================================================ main
 def main():
@@ -213,7 +219,7 @@ def main():
     t_start = time.perf_counter()
     config.RESULTS_DIR.mkdir(exist_ok=True)
     rng_checks = np.random.default_rng(CHECK_SEED)
-    checks, selection, snapshots, frozen, raw = {}, {}, {}, {}, {}
+    checks, selection, snapshots, frozen, raw, seed_panels = {}, {}, {}, {}, {}, {}
     log_cands, log_hist, log_models = [], [], {}
     net_runs, net_configs, net_hist, net_models = [], [], [], {}
     svm_cands, svm_models = [], {}
@@ -258,6 +264,12 @@ def main():
         net_configs += configs
         net_hist += hist
         net_models[name] = {"standardizer": scaler.to_dict(), "runs": mods}
+        if name in config.SEED_FIGURE_DATASETS:   # every seed of one configuration, for a report figure
+            h_fig, lam_fig = config.SEED_FIGURE_CONFIG
+            seed_panels[name] = [
+                (f"seed {r['seed']}: {100 * r['val_error']:.2f}%",
+                 lambda X, m=trained[(h_fig, lam_fig, r["seed"])], sc=scaler: m.predict(sc.transform(X)))
+                for r in runs if (r["h"], r["lam"]) == (h_fig, lam_fig)]
         selection[name]["network"] = {"h": chosen["h"], "lam": chosen["lam"]}
         chosen_runs = [r for r in runs if r["selected"]]
         frozen[name].append({
@@ -290,8 +302,9 @@ def main():
     with Status("Saving the results to results/"):
         save_results(out, checks, log_cands, log_hist, log_models, net_runs, net_configs, net_hist, net_models,
                      svm_cands, svm_models, snapshots, selection, test_detail, final_rows)
-    with Status(f"Report figures (decision regions, training curves on {config.CURVES_DATASET})"):
-        report_figures(frozen, raw, log_hist, net_hist, out / "figures")
+    with Status(f"Report figures (decision regions, training curves on {config.CURVES_DATASET}, "
+                f"seeds of h={config.SEED_FIGURE_CONFIG[0]})"):
+        report_figures(frozen, raw, log_hist, net_hist, seed_panels, out / "figures")
     dashboard = rebuild_dashboard()
     total = time.perf_counter() - t_start
     write_environment(out, total)

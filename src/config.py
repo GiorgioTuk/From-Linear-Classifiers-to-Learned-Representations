@@ -1,6 +1,6 @@
 """Every fixed choice of the assignment, in one place (Section 5 of the homework).
 
-Nothing here is tuned: the grids, step sizes, seeds and budget are the ones the
+Nothing here is tuned: the grids, learning rates, seeds and budget are the ones the
 assignment prescribes, so that every model is compared under the same protocol.
 """
 from pathlib import Path
@@ -18,11 +18,11 @@ SPLIT_SIZES = {"train": 6000, "val": 2000, "test": 1000}
 N_STEPS = 1000
 LOG_EVERY = 10          # diagnostics at step 0 (initialization) and every 10 updates
 
-# Logistic regression: penalty strengths tried, and the gradient-descent step size.
+# Logistic regression: penalty strengths tried, and the gradient-descent learning rate.
 LOGISTIC_LAMBDAS = (0.0, 1e-3, 1e-2)
 LOGISTIC_LR = 0.1
 
-# ReLU network: hidden widths and penalty strengths tried, step size, and the seeds
+# ReLU network: hidden widths and penalty strengths tried, learning rate, and the seeds
 # of the independent initializations of every (h, lambda).
 NETWORK_HIDDEN = (2, 16)
 NETWORK_LAMBDAS = (0.0, 1e-3)
@@ -35,6 +35,13 @@ SVM_C = (0.1, 1.0, 10.0)
 # Experiment C: noisy dataset whose training curves are plotted. Chosen on 2026-11-29,
 # BEFORE any test result was computed, looking only at training/validation curves.
 CURVES_DATASET = "xor"
+
+# Report figure of the small network: decision regions of every seed of this (h, lambda) on
+# these datasets, drawn on the training points (no test data). It is the configuration whose
+# seeds disagree on xor, used in the report to separate optimization failures from limits of
+# the model class.
+SEED_FIGURE_CONFIG = (2, 0.0)
+SEED_FIGURE_DATASETS = ("xor", "circles")
 
 # Smallest achievable classification error (Bayes error) of each data-generating process,
 # derived from the generator described in data/manifest.json, not from the samples

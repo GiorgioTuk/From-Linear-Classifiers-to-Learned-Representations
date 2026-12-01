@@ -3,14 +3,14 @@ import numpy as np
 
 
 def sigmoid(z):
-    """1 / (1 + e^{-z}) written as exp(-ln(1 + e^{-z})): no overflow for large |z|."""
+    """1 / (1 + e^{-z}) written as exp(-log(1 + e^{-z})): no overflow for large |z|."""
     return np.exp(-np.logaddexp(0.0, -np.asarray(z, dtype=float)))
 
 
 def bce_from_logits(z, y):
     """Mean binary cross-entropy (natural log) of p = sigmoid(z).
 
-    -[y ln p + (1 - y) ln(1 - p)] simplifies to ln(1 + e^z) - y z, which never takes
+    -[y log p + (1 - y) log(1 - p)] simplifies to log(1 + e^z) - y z, which never takes
     the log of 0, even when p rounds to exactly 0 or 1 in floating point.
     """
     return float(np.mean(np.logaddexp(0.0, z) - y * z))

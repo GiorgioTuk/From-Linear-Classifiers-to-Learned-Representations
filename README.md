@@ -7,6 +7,9 @@ NumPy (forward pass, gradients and full-batch gradient descent) and compared wit
 SVM baseline (`sklearn.svm.SVC(kernel="linear")`) on three 2-D binary classification
 datasets (`linear`, `xor`, `circles`), with and without handcrafted nonlinear features.
 
+**Report:** [`report/report.pdf`](report/report.pdf) (6 pages): the question, the protocol,
+the results and their discussion. Every table and figure in it comes from `results/`.
+
 ## Reproducing the results
 
 From the project folder (the one that contains `main.py`), with the packages below installed:
@@ -84,7 +87,7 @@ operating system, the number of CPUs, the command, the seeds and the total run t
 
 ## Data
 
-The datasets supplied with the assignment, unchanged, in `data/`:
+The datasets supplied by the instructor, unchanged, in `data/`:
 
 | File | SHA-256 |
 |---|---|
@@ -97,8 +100,8 @@ Each archive holds `X_train`, `y_train`, `X_val`, `y_val`, `X_test`, `y_test` wi
 `data/manifest.json` records the same hashes, the shapes, the dtypes and the seeds the
 instructor used to generate the data (1101, 1102, 1103); `data/DATASET.md` describes the
 format. The code checks shapes, finite values and labels of every split before training.
-The test split is loaded and checked with the others, but no model is evaluated on it before
-Experiment C, after every model choice has been frozen.
+The test split is loaded and checked with the others, but no model is evaluated on it until
+every model choice has been frozen.
 
 ## Random seeds and determinism
 
@@ -114,30 +117,30 @@ Training uses full-batch gradient descent with a fixed sample order, so nothing 
 during training. Two runs on the same machine give identical numbers; only the timing
 columns change. On a different CPU or numerical library the last decimal digits may differ
 (see [Checking a run on another machine](#checking-a-run-on-another-machine)). All fixed
-choices (grids, step sizes, training budget, seeds) are collected in `src/config.py`.
+choices (grids, learning rates, training budget, seeds) are collected in `src/config.py`.
 
 ## What `python main.py` does
 
-1. **Implementation checks** (Section 4 of the assignment). For both hand-written models, the
-   vectorized predictions and cross-entropy are compared with a separate per-example
-   computation, every gradient shape is checked, and the gradients are compared with central
-   finite differences of the regularized objective. The fitted SVM is checked against
-   `w · u + b` computed by hand. A failed check stops the run with an error, before any
-   result file is written.
-2. **Experiments A and B.** For each dataset, every candidate is trained with exactly 1000
-   full-batch gradient updates on the standardized training split (standardization fitted on
-   the training split only), and the last iterate is kept, with no early stopping. Losses and
-   errors are recorded at initialization and every 10 updates.
+1. **Implementation checks.** The format of every split and the standardization of the
+   training features are checked. For both hand-written models, the vectorized predictions
+   and cross-entropy are compared with a separate per-example computation, every gradient
+   shape is checked, and the gradients are compared with central finite differences of the
+   regularized objective. The fitted SVM is checked against wᵀu + b computed by hand. A
+   failed check stops the run with an error, before any result file is written.
+2. **Training and model selection.** For each dataset, every candidate is trained with
+   exactly 1000 full-batch gradient updates on the standardized training split
+   (standardization fitted on the training split only), and the last iterate is kept, with
+   no early stopping. Losses and errors are recorded at initialization and every 10 updates.
 
-   | Model | Candidates | Step size | Selection on validation (ties) |
+   | Model | Candidates | Learning rate | Selection on validation (ties) |
    |---|---|---|---|
-   | Logistic regression, original inputs (A) and mapped features φ for `xor` and `circles` (B) | λ ∈ {0, 10⁻³, 10⁻²} | 0.1 | smallest final validation error (larger λ) |
+   | Logistic regression, on the original inputs and, for `xor` and `circles`, on the mapped features ϕ(x) | λ ∈ {0, 10⁻³, 10⁻²} | 0.1 | smallest final validation error (larger λ) |
    | ReLU network, seeds 0, 1, 2 | h ∈ {2, 16}, λ ∈ {0, 10⁻³} | 0.05 | smallest mean final validation error over the seeds (smaller h, then larger λ) |
    | Linear SVM | C ∈ {0.1, 1, 10} | library solver | smallest validation error (smaller C) |
 
-   The feature maps are φ(x) = (x₁, x₂, x₁x₂) for `xor` and φ(x) = (x₁, x₂, x₁² + x₂²) for
+   The feature maps are ϕ(x) = (x₁, x₂, x₁x₂)ᵀ for `xor` and ϕ(x) = (x₁, x₂, x₁² + x₂²)ᵀ for
    `circles`, applied to the raw coordinates before standardization.
-3. **Experiment C.** The selected models are frozen and evaluated once on the test split,
+3. **Test evaluation.** The selected models are frozen and evaluated once on the test split,
    without refitting. The run writes the results table and the report figures, including the
    training curves on `xor`.
 4. A summary of all candidates and of the final table is printed in the terminal.
@@ -156,11 +159,12 @@ Everything is written to `results/`, in machine-readable form:
 | `svm_candidates.csv` | final metrics of every SVM (one row per C), with ‖w‖ and the number of support vectors |
 | `logistic_history.csv`, `network_history.csv` | training objective, cross-entropy and errors every 10 updates of every run (the data behind the training curves) |
 | `logistic_models.json`, `network_models.json`, `svm_models.json` | standardizer and final parameters of every trained model |
-| `test_evaluation.csv` | Experiment C, one row per selected trained model (each network seed separately) |
+| `test_evaluation.csv` | evaluation of the selected models on every split, test included, one row per trained model (each network seed separately) |
 | `checks.json` | measured results of the implementation checks |
 | `environment.json` | versions, machine, seeds and run time of the run |
 | `figures/decision_regions.pdf` / `.png` | decision regions and boundaries of the selected models, on the training points |
-| `figures/training_curves_xor.pdf` / `.png` | training curves of Experiment C |
+| `figures/training_curves_xor.pdf` / `.png` | training curves of the selected models on `xor` |
+| `figures/network_h2_seeds.pdf` / `.png` | decision regions of the three seeds of the network with h = 2, λ = 0 on `xor` and `circles`, with their validation errors |
 
 Values in the tables are classification errors, not accuracies. For the network they are the
 mean and sample standard deviation (ddof = 1) over seeds 0, 1, 2 of the selected
@@ -171,7 +175,7 @@ configuration.
 ```
 main.py                  runs everything (python main.py)
 src/
-  config.py              fixed choices of the assignment: grids, step sizes, budget, seeds
+  config.py              fixed choices (none tuned): grids, learning rates, budget, seeds
   data.py                loading, format checks, standardization, feature maps
   metrics.py             sigmoid, cross-entropy, classification error
   logistic_regression.py logistic regression (NumPy only)
@@ -179,7 +183,7 @@ src/
   svm_model.py           linear SVM baseline (scikit-learn)
   training.py            training loop, diagnostics, selection rules
   checks.py              implementation checks
-  evaluation.py          Experiment C and the results table
+  evaluation.py          test evaluation of the selected models and the results table
   plots.py               report figures
   console.py             progress bar and terminal summary (presentation only)
 tools/compare_results.py compares a new run with a reference copy of results/
@@ -187,6 +191,7 @@ data/                    the supplied datasets
 results/                 everything the run writes
 requirements.txt         packages needed (minimum versions)
 requirements-lock.txt    exact versions used for the submitted results
+report/report.pdf        the report
 ```
 
 ## Checking a run on another machine

@@ -1,4 +1,5 @@
-"""Report figures (Section 6): decision regions and the Experiment C training curves."""
+"""Report figures: decision regions of the selected models, training curves of the selected
+models on one noisy dataset, and decision regions of every seed of the small network."""
 import os
 import tempfile
 from pathlib import Path
@@ -41,6 +42,28 @@ def _limits(X, margin=0.3):
     return lo, hi
 
 
+def _grid(X, resolution):
+    """Axis limits around the points X and a square prediction grid over them:
+    returns (lo, hi, gx, gy, G) with G the grid points as rows (resolution**2, 2)."""
+    lo, hi = _limits(X)
+    gx, gy = np.meshgrid(np.linspace(lo[0], hi[0], resolution), np.linspace(lo[1], hi[1], resolution))
+    return lo, hi, gx, gy, np.column_stack([gx.ravel(), gy.ravel()])
+
+
+def _draw_regions(ax, grid, predict, X, y, point_size, line_width):
+    """Shade the predicted regions of `predict` on the grid, draw the boundary when both
+    classes are predicted (a constant classifier has none), and plot the points X, y."""
+    _, _, gx, gy, G = grid
+    Z = predict(G).reshape(gx.shape)                # predicted label at every grid point
+    ax.contourf(gx, gy, Z, levels=[-0.5, 0.5, 1.5], colors=REGION_COLORS)
+    if 0 < Z.mean() < 1:                            # both classes present: draw the boundary
+        ax.contour(gx, gy, Z, levels=[0.5], colors=INK, linewidths=line_width)
+    for cls in (0, 1):
+        m = y == cls
+        ax.scatter(X[m, 0], X[m, 1], s=point_size, color=CLASS_COLORS[cls], alpha=0.45, linewidths=0,
+                   rasterized=True)
+
+
 def decision_regions(panels, out_dir, resolution=400):
     """panels: list of rows, one per dataset: (dataset, X_train, y_train, [(title, predict or None), ...]).
 
@@ -52,9 +75,8 @@ def decision_regions(panels, out_dir, resolution=400):
     fig, axs = plt.subplots(n_rows, n_cols, figsize=(2.15 * n_cols, 2.2 * n_rows), squeeze=False,
                             constrained_layout=True)
     for r, (name, X, y, cells) in enumerate(panels):
-        lo, hi = _limits(X)
-        gx, gy = np.meshgrid(np.linspace(lo[0], hi[0], resolution), np.linspace(lo[1], hi[1], resolution))
-        G = np.column_stack([gx.ravel(), gy.ravel()])
+        grid = _grid(X, resolution)
+        lo, hi = grid[0], grid[1]
         for c in range(n_cols):
             ax = axs[r, c]
             if c >= len(cells) or cells[c][1] is None:
@@ -63,14 +85,7 @@ def decision_regions(panels, out_dir, resolution=400):
                     ax.text(0.5, 0.5, cells[c][0], ha="center", va="center", color=INK2, transform=ax.transAxes)
                 continue
             title, predict = cells[c]
-            Z = predict(G).reshape(gx.shape)                # predicted label at every grid point
-            ax.contourf(gx, gy, Z, levels=[-0.5, 0.5, 1.5], colors=REGION_COLORS)
-            if 0 < Z.mean() < 1:                            # both classes present: draw the boundary
-                ax.contour(gx, gy, Z, levels=[0.5], colors=INK, linewidths=1.0)
-            for cls in (0, 1):
-                m = y == cls
-                ax.scatter(X[m, 0], X[m, 1], s=1.2, color=CLASS_COLORS[cls], alpha=0.45, linewidths=0,
-                           rasterized=True)
+            _draw_regions(ax, grid, predict, X, y, point_size=1.2, line_width=1.0)
             ax.set(xlim=(lo[0], hi[0]), ylim=(lo[1], hi[1]), aspect="equal", title=title)
             ax.tick_params(length=2, labelsize=7)
             if r == n_rows - 1:
@@ -84,7 +99,8 @@ def decision_regions(panels, out_dir, resolution=400):
 
 
 def training_curves(dataset, logistic, network_runs, out_dir):
-    """Experiment C curves. logistic = (label, history); network_runs = [(label, history)] per seed.
+    """Training curves of the selected models on `dataset`. logistic = (label, history);
+    network_runs = [(label, history)] per seed.
     Each history is a list of dicts with step and the four recorded quantities."""
     panels = [("train_objective", "Regularized training objective"),
               ("val_ce", "Validation cross-entropy (unregularized)"),
@@ -100,13 +116,33 @@ def training_curves(dataset, logistic, network_runs, out_dir):
             ax.axhline(BAYES_ERROR[dataset], color=INK2, ls="--", lw=0.8, label="Bayes error")
             ax.set_ylim(0, None)
         else:
-            ax.axhline(np.log(2), color=INK2, ls=":", lw=0.8, label="ln 2")
+            ax.axhline(np.log(2), color=INK2, ls=":", lw=0.8, label="log 2")
         ax.set(title=title, xlabel="updates", xlim=(0, N_STEPS))
         ax.grid(color=GRID, lw=0.6)
-    # one shared legend: the curves and the Bayes line from an error panel, plus the ln 2 line
+    # one shared legend: the curves and the Bayes line from an error panel, plus the log 2 line
     handles, labels = axs[2].get_legend_handles_labels()
     extra_h, extra_l = axs[0].get_legend_handles_labels()
     handles.append(extra_h[-1]); labels.append(extra_l[-1])
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), bbox_to_anchor=(0.5, -0.12))
     fig.suptitle(f"Training curves on {dataset} (selected models)", fontsize=9.5)
     _save(fig, out_dir, f"training_curves_{dataset}")
+
+
+def seed_regions(panels, out_dir, name, resolution=300):
+    """Decision regions of every seed of one network configuration, sized for one column of
+    the report. panels: rows (dataset, X_train, y_train, [(title, predict), ...]) as in
+    decision_regions; one panel per seed, no axis ticks, the dataset name on the left."""
+    n_rows, n_cols = len(panels), max(len(p[3]) for p in panels)
+    fig, axs = plt.subplots(n_rows, n_cols, figsize=(1.17 * n_cols, 1.27 * n_rows), squeeze=False,
+                            constrained_layout=True)
+    for r, (dataset, X, y, cells) in enumerate(panels):
+        grid = _grid(X, resolution)
+        lo, hi = grid[0], grid[1]
+        for c, (title, predict) in enumerate(cells):
+            ax = axs[r, c]
+            _draw_regions(ax, grid, predict, X, y, point_size=0.4, line_width=0.8)
+            ax.set(xlim=(lo[0], hi[0]), ylim=(lo[1], hi[1]), aspect="equal", xticks=[], yticks=[])
+            ax.set_title(title, fontsize=7.5, pad=2)
+            if c == 0:
+                ax.set_ylabel(dataset, fontsize=7.5)
+    _save(fig, out_dir, name)

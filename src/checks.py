@@ -58,27 +58,27 @@ def check_logistic(U_train, y_train, rng, n_examples=5, eps=1e-6):
     labels_equal = bool(np.array_equal(model.predict(U5), (p_one >= 0.5).astype(int)))
 
     # (b) shapes
-    J, grad_w, grad_b = model.gradients(U_train, y_train)
+    F, grad_w, grad_b = model.gradients(U_train, y_train)
     shapes = {"w": list(model.w.shape), "grad_w": list(grad_w.shape),
               "b": "scalar", "grad_b": "scalar" if np.ndim(grad_b) == 0 else list(np.shape(grad_b))}
     assert grad_w.shape == model.w.shape and np.ndim(grad_b) == 0
 
     # (c) finite differences on the full regularized objective:
-    #     dJ/dtheta ~ (J(theta + eps) - J(theta - eps)) / (2 eps), one parameter at a time
+    #     dF/dtheta ~ (F(theta + eps) - F(theta - eps)) / (2 eps), one parameter at a time
     numeric_w = np.zeros(d)
     for j in range(d):
         w0 = model.w.copy()
         model.w = w0.copy(); model.w[j] += eps
-        J_plus = model.objective(U_train, y_train)
+        F_plus = model.objective(U_train, y_train)
         model.w = w0.copy(); model.w[j] -= eps
-        J_minus = model.objective(U_train, y_train)
+        F_minus = model.objective(U_train, y_train)
         model.w = w0
-        numeric_w[j] = (J_plus - J_minus) / (2 * eps)
+        numeric_w[j] = (F_plus - F_minus) / (2 * eps)
     b0 = model.b
-    model.b = b0 + eps; J_plus = model.objective(U_train, y_train)
-    model.b = b0 - eps; J_minus = model.objective(U_train, y_train)
+    model.b = b0 + eps; F_plus = model.objective(U_train, y_train)
+    model.b = b0 - eps; F_minus = model.objective(U_train, y_train)
     model.b = b0
-    numeric_b = (J_plus - J_minus) / (2 * eps)
+    numeric_b = (F_plus - F_minus) / (2 * eps)
     analytic = np.append(grad_w, grad_b)
     numeric = np.append(numeric_w, numeric_b)
     rel_err = float(np.max(np.abs(analytic - numeric) / np.maximum(1e-12, np.abs(analytic) + np.abs(numeric))))
@@ -140,16 +140,16 @@ def check_network(U_train, y_train, hidden, rng, n_examples=5, n_fd=500, eps=1e-
         arr = getattr(model, name)   # the model's own array: changing arr.flat[k] moves the model
         for k in range(arr.size):
             old = arr.flat[k]
-            arr.flat[k] = old + eps; J_plus = model.objective(Uf, yf)
-            arr.flat[k] = old - eps; J_minus = model.objective(Uf, yf)
+            arr.flat[k] = old + eps; F_plus = model.objective(Uf, yf)
+            arr.flat[k] = old - eps; F_minus = model.objective(Uf, yf)
             arr.flat[k] = old
             analytic.append(grads[name].flat[k])
-            numeric.append((J_plus - J_minus) / (2 * eps))
+            numeric.append((F_plus - F_minus) / (2 * eps))
     old = model.b2                # b2 is a Python float, so it is perturbed separately
-    model.b2 = old + eps; J_plus = model.objective(Uf, yf)
-    model.b2 = old - eps; J_minus = model.objective(Uf, yf)
+    model.b2 = old + eps; F_plus = model.objective(Uf, yf)
+    model.b2 = old - eps; F_minus = model.objective(Uf, yf)
     model.b2 = old
-    analytic.append(grads["b2"]); numeric.append((J_plus - J_minus) / (2 * eps))
+    analytic.append(grads["b2"]); numeric.append((F_plus - F_minus) / (2 * eps))
     analytic, numeric = np.array(analytic), np.array(numeric)
     rel_err = float(np.max(np.abs(analytic - numeric) / np.maximum(1e-12, np.abs(analytic) + np.abs(numeric))))
 

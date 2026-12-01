@@ -64,7 +64,7 @@ def main(verbose=True):
     svm_cands = read_csv("svm_candidates.csv")
     log_hist, net_hist = read_csv("logistic_history.csv"), read_csv("network_history.csv")
 
-    data = {"bayes": config.BAYES_ERROR, "ln2": math.log(2), "n_steps": config.N_STEPS,
+    data = {"bayes": config.BAYES_ERROR, "log2": math.log(2), "n_steps": config.N_STEPS,
             "datasets": {}, "runs": {}, "configs": {}}
     for name in config.DATASETS:
         d = load_dataset(name)

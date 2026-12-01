@@ -4,12 +4,12 @@ Shapes (n examples, d inputs, h hidden units), one example per row:
     U (n, d)    W1 (h, d)    b1 (h,)    W2 (1, h)    b2 scalar
 
 Forward:    Z1 = U W1^T + b1        A = ReLU(Z1)        z2 = A W2^T + b2        p = sigmoid(z2)
-Objective:  J = (1/n) sum_i BCE(y_i, p_i) + lam * (||W1||^2 + ||W2||^2)
+Objective:  F = (1/n) sum_i BCE(y_i, p_i) + lam * (||W1||^2 + ||W2||^2)
             (natural log, no 1/2 in front of the penalty, biases NOT penalized)
 Backward:   with r = (p - y) / n                                  (n,)
-            dJ/dW2 = r^T A + 2 lam W2        dJ/db2 = sum_i r_i
+            dF/dW2 = r^T A + 2 lam W2        dF/db2 = sum_i r_i
             D1     = (r W2) * 1{Z1 > 0}      (n, h)   ReLU'(0) = 0, hence the strict ">"
-            dJ/dW1 = D1^T U + 2 lam W1       dJ/db1 = column sums of D1
+            dF/dW1 = D1^T U + 2 lam W1       dF/db1 = column sums of D1
 """
 import numpy as np
 
@@ -20,7 +20,7 @@ class NeuralNetwork:
     """Binary classifier u -> sigmoid(W2 ReLU(W1 u + b1) + b2) on standardized features.
 
     hidden: number h of hidden ReLU units;  lam: penalty strength on the weights;
-    lr: gradient-descent step size;  seed: seed of this run's initialization.
+    lr: gradient-descent learning rate;  seed: seed of this run's initialization.
     """
 
     def __init__(self, n_features, hidden, lam, lr, seed):
@@ -66,30 +66,30 @@ class NeuralNetwork:
         return self.lam * (float(np.sum(self.W1 ** 2)) + float(np.sum(self.W2 ** 2)))
 
     def objective(self, U, y):
-        """Regularized training objective J (the one gradient descent minimizes)."""
+        """Regularized training objective F (the one gradient descent minimizes)."""
         return self.cross_entropy(U, y) + self.penalty()
 
     # ------------------------------------------------------------------ gradients
     def gradients(self, U, y):
-        """Return (J, grads) at the current parameters; grads has keys W1, b1, W2, b2
+        """Return (F, grads) at the current parameters; grads has keys W1, b1, W2, b2
         with the same shapes as the parameters (b2 is a scalar)."""
         Z1, A, z2 = self.forward(U)
         # output layer: same residual as logistic regression, with A in place of the inputs
-        r = (sigmoid(z2) - y) / len(y)                       # dJ/dz2_i
+        r = (sigmoid(z2) - y) / len(y)                       # dF/dz2_i
         grad_W2 = (r @ A)[None, :] + 2.0 * self.lam * self.W2
         grad_b2 = float(r.sum())
         # hidden layer: send r back through W2, then through the ReLU (zero where inactive)
-        D1 = np.outer(r, self.W2[0]) * (Z1 > 0)              # dJ/dZ1, with ReLU'(0) = 0
+        D1 = np.outer(r, self.W2[0]) * (Z1 > 0)              # dF/dZ1, with ReLU'(0) = 0
         grad_W1 = D1.T @ U + 2.0 * self.lam * self.W1
         grad_b1 = D1.sum(axis=0)
-        J = bce_from_logits(z2, y) + self.penalty()
-        return J, {"W1": grad_W1, "b1": grad_b1, "W2": grad_W2, "b2": grad_b2}
+        F = bce_from_logits(z2, y) + self.penalty()
+        return F, {"W1": grad_W1, "b1": grad_b1, "W2": grad_W2, "b2": grad_b2}
 
     def step(self, U, y):
         """One full-batch gradient update. Returns False (and does not move) if the
         objective or any gradient is not finite, so the caller can stop the run."""
-        J, g = self.gradients(U, y)
-        if not (np.isfinite(J) and all(np.isfinite(v).all() for v in g.values())):
+        F, g = self.gradients(U, y)
+        if not (np.isfinite(F) and all(np.isfinite(v).all() for v in g.values())):
             return False
         self.W1 = self.W1 - self.lr * g["W1"]
         self.b1 = self.b1 - self.lr * g["b1"]
