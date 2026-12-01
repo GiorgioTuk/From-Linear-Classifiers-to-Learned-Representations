@@ -1,6 +1,6 @@
 # From Linear Classifiers to Learned Representations
 
-Machine Learning homework (instructor: Dr. Federico Fusco), 2026.
+Machine Learning homework, 2026.
 
 Logistic regression and a one-hidden-layer ReLU network are implemented from scratch in
 NumPy (forward pass, gradients and full-batch gradient descent) and compared with a linear
@@ -18,18 +18,41 @@ python main.py
 This single command runs the whole experiment and rewrites `results/`. It takes no
 arguments and needs no manual edits or interactive choices: every hyperparameter is selected
 automatically on the validation split, and the data is included in `data/`. A full run takes
-about 35 seconds on the machine described below. On some systems the interpreter is called
-`python3` (Linux, macOS) or `py` (Windows).
+about 35 seconds on the machine described below. The setup commands for each operating
+system are listed below.
 
 ### Setup
 
-Python 3.10 or newer. Create a virtual environment and install the packages:
+Python 3.10 or newer (check with `python3 --version` on Linux and macOS, `py --version` on
+Windows). Create a virtual environment, activate it, install the packages and run. Only the
+first two commands differ between operating systems.
+
+**Linux and macOS** (bash or zsh):
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+python main.py
 ```
+
+**Windows** (PowerShell):
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python main.py
+```
+
+In the Windows Command Prompt (`cmd.exe`) the activation command is
+`.venv\Scripts\activate.bat`. If PowerShell refuses to run the activation script, allow it
+for the current window only with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`.
+On macOS, the `python3` installed with the Xcode Command Line Tools can be older than 3.10;
+in that case install a newer Python from python.org or Homebrew.
+
+Once the environment is active, `python` and `pip` refer to the environment on every
+system, so all the other commands in this README are the same on Linux, macOS and Windows.
 
 `requirements.txt` accepts any reasonably recent version of each package. To install the
 exact versions used for the submitted results (Python 3.12 or newer), use
@@ -54,6 +77,7 @@ Everything else comes from the Python standard library.
 | Python | CPython 3.14.4 |
 | Packages | numpy 2.5.5, matplotlib 3.11.2, scikit-learn 1.9.1, scipy 1.18.1 (full list in `requirements-lock.txt`) |
 | Run time | about 35 s wall-clock for `python main.py`: about 24 s to train the 60 models, about 11 s to draw the figures |
+| Also tested on | Windows on the same machine, and macOS on an Apple M1 (arm64), both with Python 3.14.4: `python main.py` runs to completion with the commands in [Setup](#setup) |
 
 Every run also writes `results/environment.json` with the Python and package versions, the
 operating system, the number of CPUs, the command, the seeds and the total run time of that run.
