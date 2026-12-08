@@ -6,7 +6,7 @@ the shape of its parameter; (c) the analytic gradient agrees with central finite
 differences of the full regularized objective. For the SVM: the fitted SVC agrees
 with w . u + b computed by hand. Each check raises AssertionError if it fails, so
 main.py stops before writing any result; otherwise it returns its measured gaps, which
-end up in results/checks.json.
+end up in current_results/checks.json.
 
 Finite-difference agreement is measured by the relative error
 |analytic - numeric| / (|analytic| + |numeric|), which is meaningful for both large

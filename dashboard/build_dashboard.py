@@ -1,4 +1,4 @@
-"""Build dashboard/dashboard.html, an interactive view of everything in results/.
+"""Build dashboard/dashboard.html, an interactive view of everything in current_results/.
 
 Usage (after `python main.py`):  python dashboard/build_dashboard.py
 Then open dashboard/dashboard.html in a browser. The page is self-contained (no
@@ -28,7 +28,7 @@ def sig(x, digits=5):
 
 
 def read_csv(name):
-    """A CSV file of results/ as a list of dicts (every value is a string)."""
+    """A CSV file of current_results/ as a list of dicts (every value is a string)."""
     with open(R / name, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 

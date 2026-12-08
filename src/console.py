@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from .config import BAYES_ERROR, SPLIT_SIZES
+from .config import BAYES_ERROR, RESULTS_DIR, SPLIT_SIZES
 
 LOG2 = math.log(2.0)   # cross-entropy of the constant prediction p = 1/2
 
@@ -290,4 +290,4 @@ def final_table(rows):
         test = bold(f"{err(r, 'test'):>11}")
         print(f"   {r['dataset']:8} {r['model']:34} {r['hyperparameters']:16} {err(r, 'train'):>11} "
               f"{err(r, 'val'):>11} {test} {ce:>9} {r['train_time_s']:8.2f}")
-    print(dim("\n   The same table is in results/final_table.md and results/final_table.csv"))
+    print(dim(f"\n   The same table is in {RESULTS_DIR.name}/final_table.md and {RESULTS_DIR.name}/final_table.csv"))

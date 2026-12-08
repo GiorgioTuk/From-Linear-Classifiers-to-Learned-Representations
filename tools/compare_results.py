@@ -1,9 +1,11 @@
-"""Check that a run on another machine reproduces the reference results.
+"""Check that a run, on this or another machine, reproduces the submitted results.
 
-    python tools/compare_results.py save     # BEFORE running main.py: copy results/ to results_reference/
-    python main.py                           # recompute everything
-    python tools/compare_results.py check    # compare the new results/ with the copy
+    python main.py                           # writes a new run to current_results/
+    python tools/compare_results.py check    # compares current_results/ with results_reference/
+    python tools/compare_results.py save     # makes the current run the new reference (on purpose only)
 
+results_reference/ holds the submitted results, the ones used in the report. main.py never
+writes there, so running it cannot overwrite them; only `save` replaces them.
 Timing columns and environment.json are ignored (they always differ between machines).
 Numbers are compared with a small tolerance (1e-6, absolute plus relative), because a
 different CPU or linear-algebra library can change the last decimal digits.
@@ -19,7 +21,8 @@ if hasattr(sys.stdout, "reconfigure"):   # never crash on a character the consol
     sys.stdout.reconfigure(errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
-NEW, REF = ROOT / "results", ROOT / "results_reference"
+# the same folders as RESULTS_DIR and REFERENCE_DIR in src/config.py
+NEW, REF = ROOT / "current_results", ROOT / "results_reference"
 TOL = 1e-6
 SKIP = {"environment.json", "parameter_snapshots.json"}   # machine-specific / dashboard only
 KEY_FILES = ("selection.json", "final_table.csv")     # the model choices and the final numbers
@@ -76,13 +79,17 @@ def load(path):
 
 
 def check():
-    """Compare every CSV/JSON file of results_reference/ with the one in results/ and print a report."""
+    """Compare every CSV/JSON file of results_reference/ with the one in current_results/ and print a report."""
     if not REF.exists():
-        print("results_reference/ is missing: run 'python tools/compare_results.py save' first, then 'python main.py'.")
+        print(f"{REF.name}/ is missing: it holds the submitted results. To make the current run the "
+              f"reference, run 'python tools/compare_results.py save'.")
+        return 1
+    if not NEW.exists():
+        print(f"{NEW.name}/ not found: run 'python main.py' first, then this check.")
         return 1
     files = sorted(p.name for p in REF.iterdir() if p.is_file() and p.name not in SKIP and p.suffix in (".csv", ".json"))
     all_ok = True
-    print(f"Comparing {NEW.name}/ (just computed) with {REF.name}/ (reference), timings excluded:\n")
+    print(f"Comparing {NEW.name}/ (latest run) with {REF.name}/ (submitted results), timings excluded:\n")
     for name in files:
         if not (NEW / name).exists():
             print(f"  MISSING    {name}")
@@ -104,7 +111,8 @@ def check():
     print("Model choices and final table:", "SAME as the reference" if key_ok else "DIFFERENT from the reference")
     print("Overall result:", "OK, results reproduced" if all_ok else "there are differences (see above)")
     figures = sorted(p.name for p in (NEW / "figures").glob("*.png")) if (NEW / "figures").exists() else []
-    print(f"Figures to check by eye in results/figures/: {', '.join(figures) or 'none found'}")
+    print(f"Figures to check by eye in {NEW.name}/figures/ (submitted ones in {REF.name}/figures/): "
+          f"{', '.join(figures) or 'none found'}")
     return 0 if all_ok else 1
 
 
@@ -116,15 +124,15 @@ def _diff(name):
 
 
 def save():
-    """Copy results/ to results_reference/ (replacing an older copy)."""
+    """Replace results_reference/ with a copy of current_results/ (the current run becomes
+    the reference). parameter_snapshots.json is left out: it only feeds the dashboard."""
     if not NEW.exists():
-        print("results/ not found: nothing to save.")
+        print(f"{NEW.name}/ not found: run 'python main.py' first.")
         return 1
     if REF.exists():
         shutil.rmtree(REF)
-    shutil.copytree(NEW, REF)
-    print(f"Copied {NEW.name}/ to {REF.name}/. Now run 'python main.py', then "
-          f"'python tools/compare_results.py check'.")
+    shutil.copytree(NEW, REF, ignore=shutil.ignore_patterns("parameter_snapshots.json"))
+    print(f"Copied {NEW.name}/ to {REF.name}/: the current run is now the reference.")
     return 0
 
 

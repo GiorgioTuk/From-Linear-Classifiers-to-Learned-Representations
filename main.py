@@ -9,8 +9,10 @@ Stages
      evaluated once on the test split; results table and report figures.
 
 Stages 1-4 run dataset by dataset and never evaluate a model on the test split. Every output file
-is written to results/ (see save_results for the list) and the figures to
-results/figures/. A typical run takes well under a minute on a laptop.
+is written to current_results/ (see save_results for the list) and the figures to
+current_results/figures/. The submitted results are in results_reference/, which this
+script never modifies; `python tools/compare_results.py check` compares the two folders.
+A typical run takes well under a minute on a laptop.
 """
 import csv
 import json
@@ -299,7 +301,7 @@ def main():
         test_detail, final_rows = evaluate_frozen(frozen)
 
     out = config.RESULTS_DIR
-    with Status("Saving the results to results/"):
+    with Status(f"Saving the results to {out.name}/"):
         save_results(out, checks, log_cands, log_hist, log_models, net_runs, net_configs, net_hist, net_models,
                      svm_cands, svm_models, snapshots, selection, test_detail, final_rows)
     with Status(f"Report figures (decision regions, training curves on {config.CURVES_DATASET}, "
@@ -320,6 +322,9 @@ def main():
     final_table(final_rows)
     print(dim(f"\n  {total_runs()} trainings in {elapsed:.1f} s, full run in {total:.1f} s · "
               f"results in {out} · figures in {out / 'figures'}"))
+    if config.REFERENCE_DIR.exists():
+        print(dim(f"  To compare this run with the submitted results in {config.REFERENCE_DIR.name}/: "
+                  "python tools/compare_results.py check"))
     if dashboard is not None:
         print(dim(f"  Dashboard updated: {dashboard} (reload the page in the browser)"))
     print()
@@ -327,7 +332,7 @@ def main():
 
 def save_results(out, checks, log_cands, log_hist, log_models, net_runs, net_configs, net_hist, net_models,
                  svm_cands, svm_models, snapshots, selection, test_detail, final_rows):
-    """Write every machine-readable result to `out` (results/):
+    """Write every machine-readable result to `out` (current_results/):
 
     checks.json               outcome of the implementation checks (Section 4)
     logistic_candidates.csv   final metrics of every logistic model (one row per feature set and lambda)

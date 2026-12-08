@@ -8,7 +8,8 @@ SVM baseline (`sklearn.svm.SVC(kernel="linear")`) on three 2-D binary classifica
 datasets (`linear`, `xor`, `circles`), with and without handcrafted nonlinear features.
 
 **Report:** [`report/report.pdf`](report/report.pdf) (6 pages): the question, the protocol,
-the results and their discussion. Every table and figure in it comes from `results/`.
+the results and their discussion. Every table and figure in it comes from
+`results_reference/`, the results of the submitted run.
 
 ## Reproducing the results
 
@@ -18,11 +19,17 @@ From the project folder (the one that contains `main.py`), with the packages bel
 python main.py
 ```
 
-This single command runs the whole experiment and rewrites `results/`. It takes no
+This single command runs the whole experiment and writes every result to `current_results/`
+(created by the first run, rewritten by every run). It takes no
 arguments and needs no manual edits or interactive choices: every hyperparameter is selected
 automatically on the validation split, and the data is included in `data/`. A full run takes
 about 35 seconds on the machine described below. The setup commands for each operating
 system are listed below.
+
+The results of the submitted run, used in the report, are in `results_reference/`.
+`main.py` never writes to that folder, so running it cannot overwrite them; to compare a
+new run with them, see
+[Checking a run against the submitted results](#checking-a-run-against-the-submitted-results).
 
 ### Setup
 
@@ -82,8 +89,9 @@ Everything else comes from the Python standard library.
 | Run time | about 35 s wall-clock for `python main.py`: about 24 s to train the 60 models, about 11 s to draw the figures |
 | Also tested on | Windows on the same machine, and macOS on an Apple M1 (arm64), both with Python 3.14.4: `python main.py` runs to completion with the commands in [Setup](#setup) |
 
-Every run also writes `results/environment.json` with the Python and package versions, the
-operating system, the number of CPUs, the command, the seeds and the total run time of that run.
+Every run also writes `current_results/environment.json` with the Python and package versions,
+the operating system, the number of CPUs, the command, the seeds and the total run time of that
+run; `results_reference/environment.json` is the one of the submitted run.
 
 ## Data
 
@@ -116,7 +124,7 @@ every model choice has been frozen.
 Training uses full-batch gradient descent with a fixed sample order, so nothing is sampled
 during training. Two runs on the same machine give identical numbers; only the timing
 columns change. On a different CPU or numerical library the last decimal digits may differ
-(see [Checking a run on another machine](#checking-a-run-on-another-machine)). All fixed
+(see [Checking a run against the submitted results](#checking-a-run-against-the-submitted-results)). All fixed
 choices (grids, learning rates, training budget, seeds) are collected in `src/config.py`.
 
 ## What `python main.py` does
@@ -147,7 +155,8 @@ choices (grids, learning rates, training budget, seeds) are collected in `src/co
 
 ## Outputs
 
-Everything is written to `results/`, in machine-readable form:
+Every run writes these files to `current_results/`, in machine-readable form. The same files
+from the submitted run, the ones used in the report, are in `results_reference/`.
 
 | File | Content |
 |---|---|
@@ -186,28 +195,33 @@ src/
   evaluation.py          test evaluation of the selected models and the results table
   plots.py               report figures
   console.py             progress bar and terminal summary (presentation only)
-tools/compare_results.py compares a new run with a reference copy of results/
+tools/compare_results.py compares a new run with the submitted results
 data/                    the supplied datasets
-results/                 everything the run writes
+results_reference/       the results of the submitted run (used in the report)
+current_results/         everything a run writes (created by python main.py)
 requirements.txt         packages needed (minimum versions)
 requirements-lock.txt    exact versions used for the submitted results
 report/report.pdf        the report
 LICENSE                  MIT license (code and report; not the datasets)
 ```
 
-## Checking a run on another machine
+## Checking a run against the submitted results
 
-To confirm that another computer reproduces the submitted numbers:
+To confirm that a run, on this or another computer, reproduces the submitted numbers:
 
 ```bash
-python tools/compare_results.py save     # copy the current results/ to results_reference/
-python main.py                           # recompute everything
-python tools/compare_results.py check    # compare the new results/ with the copy
+python main.py                           # writes a new run to current_results/
+python tools/compare_results.py check    # compares current_results/ with results_reference/
 ```
 
 Timing columns and `environment.json` are ignored, and numbers are compared with a tolerance
 of 10⁻⁶. The command prints `OK, results reproduced` and exits with code 0 when everything
-matches. The figures are not compared automatically.
+matches. The figures are not compared automatically: the new ones are in
+`current_results/figures/`, the submitted ones in `results_reference/figures/`.
+
+`main.py` never writes to `results_reference/`, so the submitted numbers stay available
+however many times it is run. Only `python tools/compare_results.py save` replaces them
+with a copy of `current_results/`: use it only to make a new run the reference on purpose.
 
 ## Optional: interactive dashboard
 

@@ -7,7 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent   # project folder (the one containing main.py)
 DATA_DIR = ROOT / "data"                        # the supplied .npz archives
-RESULTS_DIR = ROOT / "results"                  # everything main.py writes
+RESULTS_DIR = ROOT / "current_results"          # everything main.py writes (rewritten at every run)
+REFERENCE_DIR = ROOT / "results_reference"      # the submitted results: main.py never writes here
 
 DATASETS = ("linear", "xor", "circles")
 SPLITS = ("train", "val", "test")
